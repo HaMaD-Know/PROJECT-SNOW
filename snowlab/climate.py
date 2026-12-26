@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from .config import PROCESSED, SITE
-from .constants import EPS, G, T0
+from .constants import CPD, EPS, G, P00, RD, T0
 from .data import ghcn, igra, isd
 from .physics import particles as pt
 from .thermo import cape_cin, esat_liq_a, wet_bulb, wet_bulb_a
@@ -127,6 +127,12 @@ class Soundings:
         f = ms / np.maximum(np.hypot(self._umed, self._vmed), 0.1)
         self._umed, self._vmed = self._umed * f, self._vmed * f
         self.summary["wind_low"] = np.where(bad, np.nan, self.summary["wind_low"])
+        # Stability QC: air cannot stay more than ~2 K potentially colder than air beneath it; it would
+        # overturn within minutes.  Such a profile (e.g. 11.0 degC at the ground, 1.9 degC at 200 m on
+        # 2007-12-09) is an instrument fault.  Applied to every sounding, whatever it implies for snow.
+        low = self.z <= 3000
+        th = (self._T[:, low] / 100.0) * (P00 / (self._p[:, low] * 4.0)) ** (RD / CPD)
+        self.instability = (np.maximum.accumulate(th, axis=1) - th).max(axis=1)
         x = PROCESSED / "dibrugarh_crosscheck.npz"
         n = len(self.time)
         self.synop_T, self.mismatch = np.full(n, np.nan), np.zeros(n, bool)
@@ -136,10 +142,10 @@ class Soundings:
                     self.synop_T, self.mismatch = f["synop_T"], f["mismatch"]
 
     def credible(self) -> np.ndarray:
-        """Soundings usable as evidence: not a climatological outlier, humidity sensor alive, and
-        surface temperature not contradicted by the synoptic report."""
+        """Soundings usable as evidence: not a climatological outlier, humidity sensor alive, no
+        impossible lapse rate, and surface temperature not contradicted by the synoptic report."""
         s = self.summary
-        return ~s["outlier"].astype(bool) & (s["rh_low"] > 0.15) & ~self.mismatch
+        return ~s["outlier"].astype(bool) & (s["rh_low"] > 0.15) & (self.instability <= 2.0) & ~self.mismatch
 
     def __len__(self):
         return len(self.time)

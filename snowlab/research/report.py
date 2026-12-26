@@ -26,7 +26,8 @@ def _rarity(x: dict) -> str:
         a = f"A generalized-extreme-value fit to these minima ends {end:.1f} K short of snow, so it rules snow out"
     else:
         a = f"A generalized-extreme-value fit to these minima gives a chance of about {x['gev_p'] * 100:.2g}% per winter"
-    return (a + f"; the simpler Gumbel fit gives {x['gumbel_p'] * 100:.2g}% (95% upper limit {x['gumbel_p_upper95'] * 100:.2g}%). These are "
+    return (a + f"; the simpler Gumbel fit gives {x['gumbel_p'] * 100:.2g}% (95% upper limit {x['gumbel_p_upper95'] * 100:.2g}%). The gap between "
+            "fits shows how uncertain such a tail is. These are "
             "upper estimates of a cold enough sky, not of snow: they use the radiosonde values, which run colder than ERA5, and they "
             "do not require precipitation at the same moment. They also extrapolate well beyond the data and assume an unchanging climate.")
 

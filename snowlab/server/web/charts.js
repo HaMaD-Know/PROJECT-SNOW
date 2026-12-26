@@ -36,7 +36,7 @@ export function xy(host, o) {
   const fx = o.fx || (v => num(v, 2)), fy = o.fy || (v => num(v, 2));
   mount(host, box => {
     const W = Math.max(box.clientWidth || host.clientWidth, 260), H = o.h || 240, m = {l: 52, r: 16, t: 12, b: 42}, svg = s('svg', {viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': o.label || ''});
-    const lx = v => o.xlog ? Math.log10(v) : v; const xs = all.map(p => lx(p[0])), ys = all.map(p => p[1]).filter(v => v !== null);
+    const lx = v => o.xlog ? Math.log10(v) : v; const xs = all.map(p => lx(p[0])).concat((o.refs || []).filter(r => r.x !== undefined).map(r => lx(r.x))), ys = all.map(p => p[1]).filter(v => v !== null);
     let x0 = o.x0 !== undefined ? lx(o.x0) : Math.min(...xs), x1 = o.x1 !== undefined ? lx(o.x1) : Math.max(...xs); if (x0 === x1) { x0 -= .5; x1 += .5; }
     let y0 = o.y0 !== undefined ? o.y0 : Math.min(...ys), y1 = o.y1 !== undefined ? o.y1 : Math.max(...ys); if (y0 === y1) y1 = y0 + 1;
     if (o.y1 === undefined) { const t = ticks(y0, y1), st = t[1] - t[0]; y1 = Math.max(y1, Math.ceil(y1 / st - 1e-9) * st); }

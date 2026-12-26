@@ -73,9 +73,9 @@ def test_batch_matches_reference_kernel():
     cold = [pt.shift_temperature(p["T"], p["q"], p["p"], -d) for p, d in zip(pr, (4.0, 7.0, 9.0))]
     TT, QQ, PP = np.array([c[0] for c in cold]), np.array([c[1] for c in cold]), np.array([p["p"] for p in pr])
     zs = np.array([pt.start_height(z, t, q, p) for t, q, p in zip(TT, QQ, PP)])
-    ff, name = batch.frozen_fraction(z, TT, QQ, PP, zs, np.full(3, 2.0), np.ones(3), np.ones(3))
+    ff, snow, name = batch.frozen_fraction(z, TT, QQ, PP, zs, np.full(3, 2.0), np.ones(3), np.ones(3))
     ref = [pt.run_l1({"z": z, "T": t, "q": q, "p": p}, 2.0, dz=20.0, nbins=16)["frozen_fraction"] for t, q, p in zip(TT, QQ, PP)]
-    assert np.allclose(ff, ref, atol=0.04) and name == "cpu"
+    assert np.allclose(ff, ref, atol=0.04) and name == "cpu" and np.all(snow > 0.1)
 
 
 def test_energy_budget_first_law():

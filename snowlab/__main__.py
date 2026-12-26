@@ -7,6 +7,10 @@ import time
 from pathlib import Path
 
 
+def _stop_signal(*_):
+    raise KeyboardInterrupt
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="snowlab", description="PROJECT SNOW - computational research on natural snowfall at "
                                  "Dibrugarh. Simulation only.")
@@ -45,6 +49,11 @@ def main(argv=None):
     sub.add_parser("info", help="show detected hardware")
     a = ap.parse_args(argv)
 
+    import signal
+    if a.cmd in ("dashboard", "research"):          # a termination request stops as safely as Ctrl+C
+        for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
+            if hasattr(signal, name):
+                signal.signal(getattr(signal, name), _stop_signal)
     from .config import DEFAULT_DB, load_limits
     if a.cmd == "dashboard":
         from .server.app import serve

@@ -23,7 +23,7 @@ from . import optimizers as opt
 from .evaluate import environments, evaluate
 from .falsify import falsify
 from .hypotheses import FAMILIES, UNSUPPORTED
-from .store import RunLock, Store, config_hash
+from .store import MODEL_VERSION, RunLock, Store, config_hash
 
 PROMOTE_EVERY = 5            # iterations between level-3 checks of the best new results
 ELSEWHERE = "Research on this database is already running in another window or terminal."
@@ -69,7 +69,7 @@ class Engine:
                 self.status["message"] = ELSEWHERE
                 return False
             last = self.store.last_run()
-            if last and not fresh:
+            if last and last["model_version"] == MODEL_VERSION and not fresh:
                 self.run_id, it, seed = last["id"], last["iteration"], last["seed"]
                 self.store.log(f"Continuing run {self.run_id} from iteration {it}.")
             else:

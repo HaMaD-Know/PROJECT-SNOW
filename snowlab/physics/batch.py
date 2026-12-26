@@ -36,7 +36,7 @@ def _esi(xp, T):
 def frozen_fraction(z, T, q, p, zstart, rate, cap_fac, dens, nbins=16, dz=20.0, use_gpu=False):
     """Frozen fraction of surface precipitation for N scenarios.
 
-    z (K,), T/q/p (N,K), the rest (N,).  Returns (frozen fraction, backend name).
+    z (K,), T/q/p (N,K), the rest (N,).  Returns (frozen fraction, ice reaching the ground in mm/h, backend name).
     """
     xp, name = backend(use_gpu)
     N = T.shape[0]
@@ -103,7 +103,8 @@ def frozen_fraction(z, T, q, p, zstart, rate, cap_fac, dens, nbins=16, dz=20.0, 
     num = xp.asarray(fr) / xp.asarray(m0)
     I, L = (num * mi).sum(1), (num * ml).sum(1)
     out = xp.where(I + L > 0, I / xp.maximum(I + L, 1e-300), 0.0)
-    return (out if xp is np else xp.asnumpy(out)), name
+    snow = I * 3600.0                             # kg/m2/s -> mm/h of ice reaching the ground
+    return (out, snow, name) if xp is np else (xp.asnumpy(out), xp.asnumpy(snow), name)
 
 
 def screen(n: int, seed: int = 0, use_gpu: bool = False, chunk: int = 2048, dT_max: float = 0.0, stop=None) -> dict:
@@ -126,8 +127,9 @@ def screen(n: int, seed: int = 0, use_gpu: bool = False, chunk: int = 2048, dT_m
             QQ.append(qq)
         TT, QQ, PP = np.array(TT), np.array(QQ), np.array([base[i]["p"] for i in k])
         zs = np.array([start_height(base[i]["z"], t, qq, pp) for i, t, qq, pp in zip(k, TT, QQ, PP)])
-        ff, name = frozen_fraction(base[0]["z"], TT, QQ, PP, zs, 10 ** rng.uniform(-0.7, 1, m), rng.uniform(0.7, 1.3, m),
+        ff, snow, name = frozen_fraction(base[0]["z"], TT, QQ, PP, zs, 10 ** rng.uniform(-0.7, 1, m), rng.uniform(0.7, 1.3, m),
                                    rng.uniform(0.5, 1.5, m), use_gpu=use_gpu)
+        ff = np.where(snow >= 0.1, ff, 0.0)          # a frozen trace is not snowfall (same limit as MIN_RATE)
         out["n"] += m
         out["snow"] += int((ff >= 0.5).sum())
         out["max_frozen"] = max(out["max_frozen"], float(ff.max()))

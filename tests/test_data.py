@@ -72,6 +72,14 @@ def test_closest_soundings_are_real_records():
         assert p["time"] == a["time"] and pt.cooling_needed(p) == pytest.approx(a["cooling_needed"], abs=0.05)
 
 
+def test_impossible_lapse_rates_are_rejected():
+    """2007-12-09: 11.0 degC at the ground, 1.9 degC at 200 m; ERA5 has 17 degC there."""
+    s = Soundings()
+    i = s.index_of("2007-12-09T00")
+    assert s.instability[i] > 8 and not s.credible()[i]
+    assert s.instability[s.credible()].max() <= 2.0 and (s.instability > 2.0).mean() < 0.03
+
+
 def test_ranking_is_converged_in_resolution():
     s, c = Soundings(), analysis.climate_cached()
     for a in c["analogues"][:3]:

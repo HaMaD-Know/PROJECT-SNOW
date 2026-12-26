@@ -128,7 +128,7 @@ FAMILIES: dict[str, Family] = {f.key: f for f in [
 # refusal is part of the scientific record.
 UNSUPPORTED = {
     "electric_or_ion_nucleation": "No reproducible field evidence that ion emission or electric fields produce "
-        "precipitation; and nucleation cannot remove the heat of a warm layer more than 0.9 km deep.",
+        "precipitation; and nucleation cannot remove the heat of a warm layer more than 1 km deep.",
     "acoustic_or_shock_waves": "No validated mechanism links sound to snowfall; acoustic energy ends up as heat.",
     "refrigerant_or_cryogen_release": "Out of scope: material release is not modelled. Its heat budget is covered "
         "by direct_cooling and required_power.",

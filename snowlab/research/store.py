@@ -14,7 +14,7 @@ from .. import __version__
 from ..config import PROCESSED
 from ..constants import fingerprint
 
-PHYSICS_VERSION = "1"     # bump when the physics changes
+PHYSICS_VERSION = "2"     # bump when the physics or the quality control changes
 
 
 RANKING_DATA = ("dibrugarh_cold_profiles", "dibrugarh_summary", "dibrugarh_analogues", "dibrugarh_crosscheck")
