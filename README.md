@@ -4,6 +4,14 @@ A local research simulator that asks one question: **can a device about 1 m wide
 BCPL Township, Dibrugarh, Assam, for 5 to 10 minutes?**
 
 <!-- answer:start -->
+**Answer from this study: not feasible.**
+
+- **The air is too warm through too great a depth.** Snow survives a fall of about 200-600 m through air above melting point. Over Dibrugarh that layer has never been thinner than 1,161 m in 5,839 credible winter soundings since 1945.
+- **The power is out of reach.** Keeping natural snow frozen down to the field for 5 minutes takes at least 0.4 GW, about 424 times the very generous 1 MW allowed for the device here. Chilling only the lowest metres of air takes less, but still at least 4 MW before fog could freeze; with 1 MW the air over the field never fell below +2.1 degC. Even at higher power, natural ice nuclei are too few to turn that fog into snow.
+- **No device experiment succeeded**: 0 of 814. Natural scenarios that met the target in one model: 1. Of these, 0 survived the independent checks.
+- **Nature has not managed it either.** None of 198,402 weather reports is a credible snow report. The closest sounding (1983-01-06) needed the whole sky 3.1 K colder, or 10 K according to ERA5.
+
+The melting model predicts rain or snow correctly in 94% of 1,600 observed cases at four other stations. This is a simulation result, not proof that no unknown mechanism exists. See the [feasibility assessment](results/FEASIBILITY.md).
 <!-- answer:end -->
 
 This is a computer study only. It contains no weather-modification procedure, controls no equipment, and does not count hail or

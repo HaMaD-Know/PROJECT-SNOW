@@ -181,7 +181,8 @@ def progress(st: Store) -> str:
     L += ["\n## Why experiments failed\n", "| Limiting factor | Count |", "|---|---|"]
     L += [f"| {r['code'].replace('_', ' ')} | {r['n']:,} |" for r in s["failure_codes"]]
     L += ["\n## Attempts to break the numerical successes\n",
-          f"Natural scenarios that met the target in one model level: {sum(s['successes'].values())}. Falsified: {s['successes']['falsified']}; "
+          f"Natural scenarios that met the target in one model level: {sum(s['successes'].values())} (the totals above also count their repeat "
+          f"runs in the resolved-flow model). Falsified: {s['successes']['falsified']}; "
           f"undecided for lack of independent data: {s['successes']['undecided']}; survived: {s['successes']['survived']}; "
           f"pending: {s['successes']['pending']}.\n",
           "| Test | Passed | Failed | No data |", "|---|---|---|---|"]
@@ -192,7 +193,8 @@ def progress(st: Store) -> str:
     for k, q in s["sensitivity"].items():
         if q["ST"]:
             top = sorted(q["ST"].items(), key=lambda t: -t[1])[:3]
-            L.append(f"| {FAMILIES[k].title} | {q['r2']:.2f} | {', '.join(f'{n} {x:.2f}' for n, x in top)} |")
+            L.append(f"| {FAMILIES[k].title} | {q['r2']:.2f} | "
+                     + (", ".join(f"{n} {x:.2f}" for n, x in top) if q["r2"] >= 0.5 else "fit too weak to say") + " |")
     L += ["\n## Validation status\n",
           f"- Rain/snow at the ground, {v['all']['n']:,} observed cases at four stations: accuracy {v['all']['accuracy']:.3f}, Heidke skill "
           f"{v['all']['hss']:.3f}, snow bias {v['all']['bias']:.2f} (above 1 means the model favours snow).",
