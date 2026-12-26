@@ -23,9 +23,10 @@ from . import optimizers as opt
 from .evaluate import environments, evaluate
 from .falsify import falsify
 from .hypotheses import FAMILIES, UNSUPPORTED
-from .store import Store, config_hash
+from .store import RunLock, Store, config_hash
 
 PROMOTE_EVERY = 5            # iterations between level-3 checks of the best new results
+ELSEWHERE = "Research on this database is already running in another window or terminal."
 WARMUP = 24                  # Latin-hypercube experiments per family before adaptive search
 
 
@@ -41,8 +42,13 @@ class Engine:
         self.status = {"state": "idle", "iteration": 0, "current": "", "message": "", "started": None, "session": 0,
                        "rate_per_min": 0.0, "duplicates_avoided": 0}
         self.run_id: int | None = None
+        self.lock = RunLock(self.store.path)
         last = self.store.last_run()
-        if last and last["state"] == "running":      # the previous process died mid-run
+        elsewhere = not self.lock.acquire()
+        if elsewhere:
+            self.status["message"] = ELSEWHERE
+        self.lock.release()
+        if last and last["state"] == "running" and not elsewhere:      # the previous process died mid-run
             self.store.set_run_state(last["id"], "interrupted")
             self.store.log(f"Run {last['id']} was interrupted at iteration {last['iteration']}; it can be resumed.", "warning")
             self.status["message"] = "The previous run was interrupted. Start continues it from its last checkpoint."
@@ -56,8 +62,12 @@ class Engine:
               families: list[str] | None = None) -> bool:
         with self._guard:
             if self.running:
+                self.status["message"] = "Research is already running."
                 return False
-            verify()
+            verify()                                 # raises if a physical constant was changed
+            if not self.lock.acquire():
+                self.status["message"] = ELSEWHERE
+                return False
             last = self.store.last_run()
             if last and not fresh:
                 self.run_id, it, seed = last["id"], last["iteration"], last["seed"]
@@ -209,11 +219,13 @@ class Engine:
             par = self.store.q("SELECT status,family,frozen FROM experiments WHERE id=?", (pid,))[0]
             hit = [r["status"] in ("numerical_success", "counterfactual_success") for r in rs]
             was = par["status"] in ("numerical_success", "counterfactual_success")
-            v = ("confirmed_failure" if not was and not any(hit) else "survived_level3" if was and all(hit)
+            # A run the airflow model could not complete is no evidence either way.
+            v = ("inconclusive" if any(r["status"] == "invalid" for r in rs)
+                 else "confirmed_failure" if not was and not any(hit) else "survived_level3" if was and all(hit)
                  else "refuted_by_level3" if was and not any(hit) else "resolution_dependent")
             self.store.set_verdict(pid, v)
             if was or any(hit):
-                f = ", ".join(f"{r['strategy']}: {r['metrics'].get('frozen_fraction', 0):.2f}" for r in rs)
+                f = ", ".join(f"{r['strategy']}: {r['metrics'].get('frozen_fraction') or 0:.2f}" for r in rs)
                 self.store.log(f"Level-3 check of #{pid} ({par['family']}): {v} (frozen fraction {par['frozen']:.2f} -> {f}).")
 
     def _falsify_new(self, pool, limit: int = 8):
@@ -276,6 +288,7 @@ class Engine:
             self.store.log("Research loop stopped by an error: " + traceback.format_exc(limit=6), "error")
         self.store.set_run_state(self.run_id, note)
         self.store.log(f"Run {self.run_id} {note.replace('_', ' ')} at iteration {it} after {done} experiments this session.")
+        self.lock.release()
         self.status.update(state="idle", current="", iteration=it)
 
     def _record_unsupported(self):

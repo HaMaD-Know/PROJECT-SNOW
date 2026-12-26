@@ -40,7 +40,7 @@ def job(port, path, body):
         time.sleep(0.05)
 
 
-@pytest.mark.parametrize("path", ["status", "meta", "summary", "climate", "validation", "soundings?n=3", "profile?rank=1", "experiments",
+@pytest.mark.parametrize("path", ["status", "meta", "summary", "sensitivity?family=direct_cooling", "climate", "validation", "soundings?n=3", "profile?rank=1", "experiments",
                                   "log", "report", "report?which=progress", "terrain"])
 def test_get(server, path):
     s, body, _ = call(server, "GET", "/api/" + path)

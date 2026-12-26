@@ -116,6 +116,23 @@ def test_radiation_bounds():
     assert 200 < radiation.prata_lw_down(283.15, 1000.0) < C.SIGMA * 283.15 ** 4
 
 
+def test_longwave_against_prata():
+    """Clear-sky downward flux on real soundings against an independent published formula."""
+    env, err = environments(), []
+    for r in range(3, 900, 45):
+        a = env.by_rank(r)
+        z = np.arange(100.0, 14001.0, 200.0)
+        m = np.isfinite(a["T"])
+        T, q = np.interp(z, a["z"][m], a["T"][m]), np.interp(z, a["z"][m], a["q"][m])
+        p = np.exp(np.interp(z, a["z"][m], np.log(a["p"][m])))
+        dm = p / (C.RD * T) * 200.0
+        out = np.zeros_like(T)
+        down, up, top = radiation.longwave(T, q, np.zeros_like(T), p, dm, float(a["T"][0]), 0.97, out)
+        assert out.mean() < 0 and 180 < top < 320 and up > down
+        err.append(down - radiation.prata_lw_down(a["T"][0], a["q"][0] * a["p"][0] / (C.EPS + a["q"][0])))
+    assert np.sqrt(np.mean(np.square(err))) < 15.0
+
+
 def test_wet_bulb_zero_and_freezing_level():
     a = atmosphere(6.5, rh=0.6)
     fz, wb = pt.freezing_level(a["z"], a["T"]), pt.wet_bulb_zero(a["z"], a["T"], a["q"], a["p"])

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 
 import numpy as np
 
@@ -33,6 +34,7 @@ def validation_cached(refresh: bool = False) -> dict:
     return r
 
 
+@lru_cache(maxsize=4)
 def energy_table(n: int = 400) -> dict:
     """Minimum power for five minutes of snow over the target in the most favourable soundings."""
     env = environments()
@@ -51,6 +53,16 @@ def threshold(x: np.ndarray, hit: np.ndarray, rising: bool = True) -> float | No
     """Smallest parameter value at which a success occurred."""
     x, hit = np.asarray(x, float), np.asarray(hit, bool)
     return float(x[hit].min() if rising else x[hit].max()) if hit.any() else None
+
+
+def sensitivity_of(st: Store, family: str) -> dict | None:
+    """Total Sobol indices of a surrogate fitted to the stored runs of one hypothesis; None with fewer than 40 runs."""
+    f = FAMILIES[family]
+    P, y = st.history(family, f.level, 400)
+    if len(y) < 40:
+        return None
+    X = np.array([[p.encode(q[p.name]) for p in f.params] for q in P])
+    return sobol_indices(X, np.array(y), [p.name for p in f.params], np.random.default_rng(0), 512)
 
 
 def summary(st: Store, sensitivity: bool = True) -> dict:
@@ -101,13 +113,7 @@ def summary(st: Store, sensitivity: bool = True) -> dict:
             best = max(best, r["proximity"])
         if i % step == 0 or i == len(prog) - 1:
             line.append([i + 1, best, r["created"]])
-    sens = {}
-    if sensitivity:
-        for k, f in FAMILIES.items():
-            P, y = st.history(k, f.level, 400)
-            if len(y) >= 40:
-                X = np.array([[p.encode(q[p.name]) for p in f.params] for q in P])
-                sens[k] = sobol_indices(X, np.array(y), [p.name for p in f.params], np.random.default_rng(0), 512)
+    sens = {k: v for k in FAMILIES if (v := sensitivity_of(st, k))} if sensitivity else {}
     return {"counts": st.counts(), "families": fams, "unsupported": UNSUPPORTED, "successes": fals, "challenge_tests": reasons,
             "failure_codes": codes, "verdicts": verdicts, "cooling_points": cool, "power_points": pw2, "power_points_l3": pw3,
             "device_points": dev, "gift_points": gift, "progress": line,

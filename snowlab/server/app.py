@@ -111,7 +111,7 @@ class App:
             c = self._summary
             if c and (c[1] == n or time.time() - c[0] < 15):
                 return c[2]
-            s = analysis.summary(self.engine.store)
+            s = analysis.summary(self.engine.store, sensitivity=False)
             self._summary = (time.time(), n, s)
             return s
 
@@ -227,7 +227,7 @@ class App:
             if act == "start":
                 n = b.get("max_experiments")
                 ok = e.start(seed=int(b.get("seed", 20240)), max_experiments=None if n is None else max(0, int(n)), fresh=bool(b.get("fresh")))
-                return {"ok": ok}
+                return {"ok": ok, "message": "" if ok else e.status["message"]}
             if act in ("pause", "resume"):
                 getattr(e, act)()
                 return {"ok": True}
@@ -288,6 +288,10 @@ class App:
             return self.meta()
         if path == "/api/summary":
             return self.summary()
+        if path == "/api/sensitivity":
+            if q.get("family") not in FAMILIES:
+                raise ValueError("unknown hypothesis")
+            return {"family": q["family"], "result": analysis.sensitivity_of(self.engine.store, q["family"])}
         if path == "/api/climate":
             return analysis.climate_cached()
         if path == "/api/validation":

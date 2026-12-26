@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -53,6 +54,41 @@ def config_hash(family: str, params: dict, level: int, seed: int = 0, refine: fl
     key = json.dumps([MODEL_VERSION, fingerprint(), family, level, dict(sorted(params.items())),
                       seed if level == 3 else 0, refine], separators=(",", ":"))
     return hashlib.sha256(key.encode()).hexdigest()[:32]
+
+
+class RunLock:
+    """One research loop per database, across processes.  The operating system frees it if the process dies."""
+
+    def __init__(self, db: Path):
+        self.path = Path(str(db) + ".lock")
+        self._f = None
+
+    def acquire(self) -> bool:
+        if self._f:
+            return False
+        f = open(self.path, "a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            f.close()
+            return False
+        self._f = f
+        return True
+
+    def release(self):
+        if self._f:
+            if os.name == "nt":
+                import msvcrt
+                self._f.seek(0)
+                msvcrt.locking(self._f.fileno(), msvcrt.LK_UNLCK, 1)
+            self._f.close()
+            self._f = None
 
 
 class Store:

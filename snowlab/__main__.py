@@ -58,7 +58,8 @@ def main(argv=None):
             lim.batch_size = a.batch
         lim.max_hours = a.hours
         e = Engine(a.db or DEFAULT_DB, lim.clamp())
-        e.start(a.seed, max_experiments=a.experiments, fresh=a.fresh, families=a.family)
+        if not e.start(a.seed, max_experiments=a.experiments, fresh=a.fresh, families=a.family):
+            raise SystemExit(e.status["message"])
         try:
             last = 0.0
             while e.running:

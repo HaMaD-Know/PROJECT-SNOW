@@ -6,7 +6,7 @@ from snowlab.physics import les, snow3d
 
 
 def test_straka_density_current_coarse():
-    """Straka et al. (1993).  The 100 m result (front 14.95 km) is recorded in docs/ASSUMPTIONS.md."""
+    """Straka et al. (1993).  Results at 100 and 50 m (front 14.95, 15.08 km) are recorded in docs/ASSUMPTIONS.md."""
     r = les.straka(200.0)
     assert 14000 < r["front_m"] < 16000 and -12 < r["theta_min"] < -6
     assert r["mass_drift"] < 1e-9 and r["div_max"] < 1e-10

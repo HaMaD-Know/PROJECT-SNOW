@@ -88,3 +88,34 @@ def test_storage_and_count_limits(tmp_path):
     e.start(max_experiments=10, families=["natural_baseline"])
     e.wait()
     assert e.store.one("SELECT COUNT(*) FROM experiments WHERE level=1") == 10
+
+
+def test_level3_verdicts(tmp_path):
+    e = Engine(tmp_path / "v.sqlite", limits())
+    x = {"env_rank": 1.0, "rate_mm_h": 2.0, "cap_fac": 1.0, "dens": 1.0}
+
+    def verdict(parent, children):
+        e.store._c.execute("DELETE FROM experiments")
+        base = dict(family="natural_baseline", params=x, seed=0, score=0.0, proximity=0.5, code="", reason="", level=1)
+        e.store.commit_batch(0, 0, [{**base, "hash": "p", "status": parent, "metrics": {"frozen_fraction": 0.6}}])
+        pid = e.store.one("SELECT id FROM experiments")
+        e._verify_verdicts([{**base, "status": c, "strategy": "s", "metrics": {}, "parent_id": pid} for c in children])
+        return e.store.one("SELECT verdict FROM experiments")
+    good = "numerical_success"
+    assert verdict(good, [good, good]) == "survived_level3"
+    assert verdict(good, ["failed", "failed"]) == "refuted_by_level3"
+    assert verdict(good, [good, "failed"]) == "resolution_dependent"
+    assert verdict("failed", ["failed", "failed"]) == "confirmed_failure"
+    assert verdict(good, ["failed", "invalid"]) == "inconclusive"
+
+
+def test_only_one_engine_per_database(tmp_path):
+    a = Engine(tmp_path / "o.sqlite", limits())
+    a.start(max_experiments=0, families=["natural_baseline"])
+    b = Engine(tmp_path / "o.sqlite", limits())
+    assert not b.start(max_experiments=5) and "another window" in b.status["message"]
+    assert b.store.last_run()["state"] == "running"          # not mistaken for a crash
+    a.stop()
+    assert b.start(max_experiments=4, families=["natural_baseline"])
+    b.wait()
+    assert b.store.last_run()["state"] == "budget_reached"

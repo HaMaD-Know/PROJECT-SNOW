@@ -45,7 +45,7 @@ fieldset{border:1px solid var(--grid);border-radius:8px;padding:10px;display:gri
 .cardhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:8px}.cardhead h2{margin:0;white-space:nowrap}.cardhead select{max-width:230px}#lim-f,#e-par{display:grid;gap:12px}
 .view>.card{margin-bottom:14px}
 canvas#xs{width:100%;display:block;border-radius:4px}
-svg{display:block;width:100%;overflow:visible}svg text{fill:var(--ink2);font-size:12px}svg .v{fill:var(--ink)}
+svg{display:block;width:100%;overflow:visible}svg text{fill:var(--ink2);font-size:12px;paint-order:stroke;stroke:var(--s1);stroke-width:3px;stroke-linejoin:round}svg .v{fill:var(--ink)}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--ink2);margin-bottom:6px}
 .tbtn{font-size:12px;min-height:26px;padding:2px 8px;margin-top:6px;color:var(--ink2)}
 td .tbtn{margin:0}.scroll{overflow-x:auto}.tall{max-height:420px;overflow:auto}
