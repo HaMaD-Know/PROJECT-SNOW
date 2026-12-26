@@ -5,7 +5,7 @@ shown on the System page of the dashboard. Numbers from the campaign are in `res
 
 ## 1. Data and climatology
 
-- Read 27,907 radiosonde ascents from Dibrugarh; 15,981 pass quality control, 6,411 of them in the cold season and 5,903 credible.
+- Read 27,907 radiosonde ascents from Dibrugarh; 15,981 pass quality control, 6,411 of them in the cold season and 5,840 credible.
 - Cross-checked 5,504 ascents against simultaneous surface reports: median difference 0.0 K, 500 differ by more than 2.5 K and are excluded.
 - Listed every snow code among 198,402 weather observations. There are ten, and all contradict the temperatures of that day.
 - Moran, 27 December 2022: photographs of white ground near Dibrugarh show **hail**
@@ -27,15 +27,23 @@ shown on the System page of the dashboard. Numbers from the campaign are in `res
 | Ranking used too coarse a size spectrum, 1.1 K off in the worst case | Mixed | Finer steps, tested for convergence |
 | A stored experiment pointed to a sounding by rank only | Not reproducible after a data update | Data fingerprint in every experiment's identity |
 | A budget that cut a batch short changed how it was sampled | Not reproducible | Full batch is drawn, then cut |
+| A faulty sounding (9 December 2007: 11.0 degC at the ground, 1.9 degC at 200 m) ranked second closest to snow | In favour of snow and of the device | Reject profiles more than 2 K unstable; 63 removed |
+| Mass screening counted a frozen trace of 0.000000007 mm/h as snow | In favour | Same 0.1 mm/h limit as everywhere else |
+| A single 3-D experiment after Stop inherited the stop signal | Run failed | Manual runs ignore the loop's signal |
+| Stop waited for a full batch, over a minute | Slow to stop | Unfinished batch is dropped and repeated on resume |
 | Maths library started threads on all cores | CPU limit not respected, surrogate fits 50 times slower | One thread per worker |
 | A resolved-flow run that could not finish counted as a refutation | Overstated the negative result | Such checks are now "inconclusive" |
 | Two programs could run research on one database | Duplicate work, false "interrupted" state | Operating-system lock |
 | Report said an extreme-value fit "has a finite end point" although that end lay beyond snow | Overstated the negative result | Text follows the fitted numbers |
 
-## 3. An apparent success, and why it did not hold
+## 3. Apparent successes, and why they did not hold
 
-The trial campaign found one natural scenario that met the target: the sounding of 11 January 1983 with 46 mm of steady snowfall aloft
-in 5.4 hours. It also passed the resolved-flow check at two resolutions. It then failed every independent test:
+**The faulty sounding of December 2007.** An early campaign found 18 natural scenarios that met the target. All used the same
+sounding, and the automatic challenge rejected all 18: ERA5 for the same hour gave no snow at all. That pattern led to the
+instrument fault listed above. Those records are kept in the published database, marked with their version; the final campaign was started again without the sounding.
+
+**The sounding of January 1983.** The first trial campaign found one natural scenario that met the target: the sounding of 11 January 1983 with 46 mm of steady snowfall aloft
+in 5.4 hours. It also passed the resolved-flow check at two resolutions. It then failed the independent tests:
 
 - With the ERA5 profile of the same hour, none of the precipitation arrives frozen.
 - The surface thermometer read 6.8 degC where the radiosonde read 1.8 degC.

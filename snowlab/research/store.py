@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import csv
+import gzip
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import threading
 import time
@@ -54,6 +56,36 @@ def config_hash(family: str, params: dict, level: int, seed: int = 0, refine: fl
     key = json.dumps([MODEL_VERSION, fingerprint(), family, level, dict(sorted(params.items())),
                       seed if level == 3 else 0, refine], separators=(",", ":"))
     return hashlib.sha256(key.encode()).hexdigest()[:32]
+
+
+def pack(db: Path, dest: Path) -> Path:
+    """Compressed, consistent copy of a database (safe while it is in use)."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(str(dest) + ".tmp")
+    src, dst = sqlite3.connect(db), sqlite3.connect(tmp)
+    src.backup(dst)
+    dst.execute("UPDATE runs SET state='stopped' WHERE state='running'")
+    dst.commit()
+    dst.execute("PRAGMA journal_mode=DELETE")
+    dst.execute("VACUUM")
+    dst.close()
+    src.close()
+    with open(tmp, "rb") as a, gzip.GzipFile(dest, "wb", 9, mtime=0) as b:
+        shutil.copyfileobj(a, b)
+    tmp.unlink()
+    return dest
+
+
+def install_bundled(db: Path, bundle: Path) -> bool:
+    """First start: unpack the published campaign so that its results can be browsed and continued."""
+    if db.exists() or not bundle.exists():
+        return False
+    db.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(str(db) + ".tmp")
+    with gzip.open(bundle, "rb") as a, open(tmp, "wb") as b:
+        shutil.copyfileobj(a, b)
+    os.replace(tmp, db)
+    return True
 
 
 class RunLock:

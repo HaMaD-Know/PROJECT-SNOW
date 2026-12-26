@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import json
 import mimetypes
+import os
 import threading
 import time
 import traceback
@@ -407,11 +408,17 @@ def make_handler(app: App):
     return H
 
 
+class LocalServer(ThreadingHTTPServer):
+    # On Windows "reuse address" would let two dashboards share one port without an error.
+    allow_reuse_address = os.name != "nt"
+    daemon_threads = True
+
+
 def serve(port: int = 8642, db: Path = DEFAULT_DB, open_browser: bool = True):
     app = App(db)
     for p in range(port, port + 20):
         try:
-            srv = ThreadingHTTPServer(("127.0.0.1", p), make_handler(app))
+            srv = LocalServer(("127.0.0.1", p), make_handler(app))
             break
         except OSError:
             continue

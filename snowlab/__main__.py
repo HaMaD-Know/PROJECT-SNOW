@@ -46,6 +46,8 @@ def main(argv=None):
     p = sub.add_parser("wrf-export", help="write a sounding as WRF input_sounding")
     p.add_argument("time", help="for example 2008-02-02T00")
     p.add_argument("--out", type=Path, default=Path("input_sounding"))
+    p = sub.add_parser("pack", help="save a compressed copy of the experiment database")
+    p.add_argument("--out", type=Path, default=Path("results") / "experiments.sqlite.gz")
     sub.add_parser("info", help="show detected hardware")
     a = ap.parse_args(argv)
 
@@ -54,7 +56,11 @@ def main(argv=None):
         for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
             if hasattr(signal, name):
                 signal.signal(getattr(signal, name), _stop_signal)
-    from .config import DEFAULT_DB, load_limits
+    from .config import BUNDLED_DB, DEFAULT_DB, load_limits
+    if a.cmd in ("dashboard", "research", "report", "audit") and not getattr(a, "db", None):
+        from .research.store import install_bundled
+        if install_bundled(DEFAULT_DB, BUNDLED_DB):
+            print("Unpacked the published experiment database.", flush=True)
     if a.cmd == "dashboard":
         from .server.app import serve
         serve(a.port, a.db or DEFAULT_DB, open_browser=not a.no_browser)
@@ -113,6 +119,9 @@ def main(argv=None):
         from .wrf import write_input_sounding
         s = Soundings()
         print("wrote", write_input_sounding(s.profile(s.index_of(a.time)), a.out))
+    elif a.cmd == "pack":
+        from .research.store import pack
+        print("wrote", pack(DEFAULT_DB, a.out))
     elif a.cmd == "info":
         from .resources import detect
         print(json.dumps(detect(), indent=2))

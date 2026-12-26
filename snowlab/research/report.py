@@ -162,7 +162,7 @@ def progress(st: Store) -> str:
           f"- ERA5 puts the closest cases {_f(c['mean_era5_minus_sonde'], '.1f', 'n/a')} K further from snow than the radiosondes on average."]
     a = s["audit"]
     if a:
-        L.append(f"- Reproducibility audit: {a['checked']} random experiments re-run, {len(a['mismatched'])} differed.")
+        L.append(f"- Reproducibility audit: {a['checked']} random experiments re-run, {a['identical']} identical to the last digit, {len(a['mismatched'])} differed.")
     return "\n".join(L) + "\n"
 
 

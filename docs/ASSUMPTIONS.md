@@ -56,8 +56,10 @@ called counterfactual and always score zero.
 | ERA5 (Copernicus) | Independent check of the closest cases | 0.25 degree grid; assimilates some of the same soundings |
 | SRTM | Terrain | 30 m grid |
 
-A cold-season sounding counts as credible only if it passes hydrostatic, lapse-rate and coverage checks and does not differ from
-the simultaneous surface report by more than 2.5 K. The BCPL Township position is taken from the mapped industrial area
+A cold-season sounding counts as credible only if it passes hydrostatic, lapse-rate and coverage checks, does not differ from
+the simultaneous surface report by more than 2.5 K, and is nowhere in its lowest 3 km more than 2 K colder (in potential
+temperature) than air beneath it, because such air would overturn within minutes. The rules are applied to every sounding,
+whatever it implies for snow. 5,840 of 6,411 pass. The BCPL Township position is taken from the mapped industrial area
 (27.3725 N, 94.8765 E, 101 m by SRTM); the exact field was not surveyed.
 
 ## 5. Validation

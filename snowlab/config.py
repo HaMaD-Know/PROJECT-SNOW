@@ -11,6 +11,7 @@ DATA = ROOT / "data"
 PROCESSED = DATA / "processed"
 RAW = Path(os.environ.get("SNOWLAB_RAW", DATA / "raw"))
 RESULTS = ROOT / "results"
+BUNDLED_DB = ROOT / "results" / "experiments.sqlite.gz"      # the published campaign
 DEFAULT_DB = Path(os.environ.get("SNOWLAB_DB", DATA / "experiments.sqlite"))
 SETTINGS = DATA / "settings.json"
 

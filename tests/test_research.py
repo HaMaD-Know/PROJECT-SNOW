@@ -109,7 +109,8 @@ def test_versions_do_not_mix_and_reports_follow_the_data(tmp_path):
     assert not s["families"]["direct_cooling"]["counts"].get("numerical_success")
     fea, pro = (p.read_text(encoding="utf-8") for p in report.write_all(st, tmp_path / "out"))
     assert "fewer than 200" in fea and "earlier physics or data versions" in pro and "None" not in fea and "nan" not in fea.lower().split()
-    assert e.audit(4, 1)["mismatched"] == []
+    a = e.audit(4, 1)
+    assert a["mismatched"] == [] and a["identical"] == a["checked"] == 4
     assert st.export_csv(tmp_path / "e.csv") == st.one("SELECT COUNT(*) FROM experiments")
     assert MODEL_VERSION.count("-") == 1
 
@@ -122,3 +123,20 @@ def test_wrf_export(tmp_path):
     p = evaluate.environments().by_rank(1)
     L = write_input_sounding(p, tmp_path / "s").read_text().splitlines()
     assert float(L[0].split()[0]) == pytest.approx(p["p"][0] / 100, abs=0.01) and len(L[1].split()) == 5
+
+
+def test_audit_detects_a_changed_result(tmp_path):
+    e = Engine(tmp_path / "a.sqlite", limits())
+    r = e.single("natural_baseline", {**MID["natural_baseline"], "env_rank": 2.0})
+    m = {**r["metrics"], "z10": r["metrics"]["z10"] + 50.0}
+    e.store._c.execute("UPDATE experiments SET metrics=? WHERE id=?", (json.dumps(m), r["id"]))
+    assert e.audit(1)["mismatched"] == [r["id"]]
+
+
+def test_published_database_round_trip(tmp_path):
+    from snowlab.research.store import install_bundled, pack
+    e = Engine(tmp_path / "a.sqlite", limits())
+    e.single("natural_baseline", {**MID["natural_baseline"], "env_rank": 2.0})
+    f = pack(tmp_path / "a.sqlite", tmp_path / "out" / "b.gz")
+    assert install_bundled(tmp_path / "new" / "n.sqlite", f) and not install_bundled(tmp_path / "new" / "n.sqlite", f)
+    assert Store(tmp_path / "new" / "n.sqlite").counts() == e.store.counts()

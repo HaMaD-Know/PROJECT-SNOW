@@ -30,6 +30,16 @@ ELSEWHERE = "Research on this database is already running in another window or t
 WARMUP = 24                  # Latin-hypercube experiments per family before adaptive search
 
 
+def _close(a, b, rel: float = 1e-6) -> bool:
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_close(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(map(_close, a, b))
+    if isinstance(a, float) and isinstance(b, (int, float)):
+        return abs(a - b) <= rel * max(abs(a), abs(b)) + 1e-9
+    return a == b
+
+
 class Engine:
     def __init__(self, db: Path = DEFAULT_DB, limits: Limits | None = None):
         self.store = Store(db)
@@ -310,16 +320,21 @@ class Engine:
 
     # -- audit ----------------------------------------------------------------
     def audit(self, n: int = 12, seed: int = 0) -> dict:
-        """Re-run randomly chosen stored experiments and compare every metric bit by bit."""
+        """Re-run randomly chosen stored experiments and compare every metric.  On the computer that made them
+        they are bit-identical; another processor or operating system may differ in the last digits, so
+        differences below one part in a million are counted separately and are not a mismatch."""
         rng = np.random.default_rng(seed)
         ids = [r["id"] for r in self.store.q("SELECT id FROM live WHERE level IN (1,2) AND status NOT IN ('rejected','invalid')")]
-        bad = []
+        bad, exact = [], 0
         pick = rng.choice(ids, min(n, len(ids)), replace=False) if ids else []
         for i in pick:
             r = self.row(self.store.q("SELECT * FROM experiments WHERE id=?", (int(i),))[0])
             again = evaluate(r["family"], r["params"], r["seed"], r["level"])
-            if json.loads(json.dumps(again["metrics"])) != r["metrics"]:
+            now = json.loads(json.dumps(again["metrics"]))
+            if now == r["metrics"]:
+                exact += 1
+            elif again["status"] != r["status"] or not _close(now, r["metrics"]):
                 bad.append(int(i))
-        res = {"checked": len(pick), "mismatched": bad, "time": time.time()}
+        res = {"checked": len(pick), "identical": exact, "mismatched": bad, "time": time.time()}
         self.store.kv_set("audit", res)
         return res

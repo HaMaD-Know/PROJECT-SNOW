@@ -19,7 +19,7 @@ You need Windows 10 or 11, about 1.5 GB of free disk and 64-bit Python 3.11, 3.1
 2. Double-click `install.bat`. It makes a private Python environment in the folder, installs the packages and runs the tests.
 3. Double-click `start.bat`. The dashboard opens at `http://127.0.0.1:8642/`.
 
-After installation no internet is needed: the processed weather data are included. The first simulation takes about a minute longer
+After installation no internet is needed: the processed weather data and all experiments of the published campaign are included. The first simulation takes about a minute longer
 while the code is compiled. To remove everything, delete the folder.
 
 With an NVIDIA GPU and CUDA 12, `install.bat -Gpu` adds CuPy for mass screening. On Linux or macOS run `./start.sh`.
@@ -46,6 +46,7 @@ Run these in the project folder with `.venv\Scripts\python.exe` in place of `pyt
 | `python -m snowlab research --experiments 1000 --workers 4` | Research without the browser; 0 runs until Ctrl+C |
 | `python -m snowlab screen 1000000` | Mass screening with the fast model |
 | `python -m snowlab report` | Write the two reports to `results/` |
+| `python -m snowlab pack` | Save a compressed copy of the experiment database |
 | `python -m snowlab data --era5` | Download the original data again and rebuild everything (about 1 GB) |
 | `python -m snowlab validate` | Repeat the comparison with observed rain and snow |
 | `python -m snowlab audit -n 20` | Re-run stored experiments and compare every number |
