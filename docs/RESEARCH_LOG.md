@@ -52,7 +52,9 @@ chilled air itself, a route the minimum does not cover. After the corrections, n
 
 **One megawatt in calm air.** The shallow route then gave 0.15 mm/h with a 1 MW device, at two resolutions, in the sounding of 12 January 2004. The
 sounding was faulty, and the result needed every fog droplet to freeze at -3 degC. With published concentrations of ice nuclei the ice falls short by a
-factor of about 60, or 6 with ten times as many nuclei, whatever the power.
+factor of about 60, or 6 with ten times as many nuclei, in air down to -10 degC, the coldest the
+model allows. A second pass over the 40 most favourable of all soundings found that 1 MW never brought any air over the field below +2.1 degC. Fog
+that could freeze at all needs about 4 MW.
 
 **The sounding of January 1983.** The first trial campaign found one natural scenario that met the target: the sounding of 11 January 1983 with 46 mm of steady snowfall aloft
 in 5.4 hours. It also passed the resolved-flow check at two resolutions. It then failed the independent tests:

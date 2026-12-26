@@ -63,16 +63,17 @@ def _chilled(s: dict) -> str:
     if len(pts) < 20:
         return "Chilling only the lowest metres of air has not been studied enough yet."
     dev = [p for p in pts if not p[3]]
-    low, most = s["chill_min_power_cap"], s["chill_max_snow_mm_h"]
-    a = (f"Chilling only the lowest 5-100 m of air needs far less power than chilling the whole melting layer. In {len(pts)} resolved-flow "
-         f"runs, {len(dev)} of them with a device of at most 1 MW, ")
-    if low is None:
-        a += "the layer never became cold enough for fog to freeze even if it froze at -3 degC. "
-    else:
-        a += (f"the lowest power that made the air cold enough and wet enough was {low / 1e6:,.1f} MW, in calm air and **if every fog droplet "
-              "below -3 degC froze at once**. Real fog does not do that. ")
-    a += (f"With published concentrations of natural ice nuclei, taken up to ten times higher, at most {most:.2g} mm/h of ice "
-          "reached the ground at any power (0.1 needed). ") if most is not None else ""
+    low, most, cold = s["chill_min_power_cap"], s["chill_max_snow_mm_h"], s["chill_device_coldest_C"]
+    a = (f"Chilling only the lowest 5-100 m of air, so that ice forms from ordinary air moisture, needs far less power. It was tested in {len(pts)} "
+         "resolved-flow runs. ")
+    if cold is not None:
+        a += (f"In the {len(dev)} runs with a device of at most 1 MW the coldest air anywhere over the field was {cold:+.1f} degC. "
+              + ("Nothing can freeze there: chilled air sinks, spreads sideways and is replaced. " if cold > 0 else ""))
+    if low is not None:
+        a += (f"Fog that could freeze at all appeared from {low / 1e6:,.1f} MW, in calm air. Even then it hardly does: with published "
+              f"concentrations of natural ice nuclei, taken up to ten times higher, at most {most:.2g} mm/h of ice reached the ground (0.1 needed). The model "
+              "chills air to -10 degC at most; the same formula gives 0.07 mm/h for a 100 m layer at -20 degC. Only much colder air, at still higher power, "
+              "would freeze the fog by itself. ")
     return a + "Such ice would also come from machine-made fog, not from a cloud, so it would hardly be natural snowfall."
 
 
@@ -131,8 +132,8 @@ def feasibility(st: Store) -> str:
           f"| Credible snow reports among {c['weather_reports']:,} present-weather observations | {c['credible_snow_reports']} |",
           f"| Lowest power that worked in the column model (ignores sinking air) | {_mw(s['min_power_success_l2'])} |",
           f"| Same, checked in resolved flow | {_mw(s['min_power_success_l3'])} |",
-          f"| Shallow chilled layer: lowest power if every fog droplet froze | {_mw(s['chill_min_power_cap'])} |",
-          f"| Shallow chilled layer: most ice with natural ice nuclei, any power | {_f(s['chill_max_snow_mm_h'], '.2g', 'n/a')} mm/h (0.1 needed) |\n",
+          f"| Shallow chilled layer: lowest power that gave enough fog below -3 degC | {_mw(s['chill_min_power_cap'])} |",
+          f"| Shallow chilled layer: most ice with natural ice nuclei, air down to -10 degC | {_f(s['chill_max_snow_mm_h'], '.2g', 'n/a')} mm/h (0.1 needed) |\n",
           "## Could it ever snow there naturally?\n",
           f"It did not in any winter examined. In the {len(x['winters'])} winters with enough soundings ({_winter(x['winters'][0])} to "
           f"{_winter(x['winters'][-1])}, with gaps) the closest approach ranged from "
@@ -143,8 +144,8 @@ def feasibility(st: Store) -> str:
           "## Confidence\n",
           "| Statement | Confidence | Basis |", "|---|---|---|",
           "| A ~1 m device cannot keep snow from a cloud frozen down to the ground | Very high | First-law bound; shortfall of hundreds to thousands of times |",
-          "| A ~1 m device cannot make snowfall in chilled surface air | High | Few ice nuclei above -10 degC, uncertain by about ten times; the result has a "
-          "larger margin than that. The 1 MW allowed here is itself hundreds of times what a TV-sized appliance handles |",
+          "| A ~1 m device cannot make snowfall in chilled surface air | High | Even 1 MW, hundreds of times what a TV-sized appliance handles, did not bring the air "
+          "over the field to freezing |",
           "| No natural-energy trigger examined changes this | High | Each limit is set by conservation laws or observed profiles |",
           f"| The melting model predicts rain versus snow | High | {v['all']['accuracy'] * 100:.1f}% correct on {v['all']['n']:,} observed cases; "
           f"{v['Srinagar']['accuracy'] * 100:.0f}% at the only Himalayan station, where it predicts snow too often |",
@@ -180,7 +181,7 @@ def progress(st: Store) -> str:
     L += ["\n## Why experiments failed\n", "| Limiting factor | Count |", "|---|---|"]
     L += [f"| {r['code'].replace('_', ' ')} | {r['n']:,} |" for r in s["failure_codes"]]
     L += ["\n## Attempts to break the numerical successes\n",
-          f"{sum(s['successes'].values())} natural scenarios met the target in one model level. Falsified: {s['successes']['falsified']}; "
+          f"Natural scenarios that met the target in one model level: {sum(s['successes'].values())}. Falsified: {s['successes']['falsified']}; "
           f"undecided for lack of independent data: {s['successes']['undecided']}; survived: {s['successes']['survived']}; "
           f"pending: {s['successes']['pending']}.\n",
           "| Test | Passed | Failed | No data |", "|---|---|---|---|"]
@@ -211,9 +212,9 @@ def answer(st: Store) -> str:
     dev = [f for f in s["families"].values() if f["uses_device"] and not f["counterfactual"]]
     hits = sum(f["counts"].get("numerical_success", 0) for f in dev)
     low = s["chill_min_power_cap"]
-    chill = "" if low is None else (
-        f" Chilling only the lowest metres takes less, from about {low / 1e6:,.0f} MW, but fog at those temperatures does not freeze: natural ice nuclei "
-        f"allow at most {s['chill_max_snow_mm_h']:.2g} mm/h, and 0.1 is needed.")
+    chill = "" if low is None or s["chill_device_coldest_C"] is None else (
+        f" Chilling only the lowest metres of air takes less, but still at least {low / 1e6:,.0f} MW before fog could freeze; with 1 MW the air over the "
+        f"field never fell below {s['chill_device_coldest_C']:+.1f} degC. Even at higher power, natural ice nuclei are too few to turn that fog into snow.")
     return "\n".join([
         f"**Answer from this study: {verdict(s, c)}.**\n",
         f"- **The air is too warm through too great a depth.** Snow survives a fall of about 200-600 m through air above melting point. Over "
@@ -222,8 +223,8 @@ def answer(st: Store) -> str:
         f"{e['ratio_min']:,.0f} times the very generous 1 MW allowed for the device here." + chill,
         f"- **{'No device experiment succeeded' if not hits else 'Some device experiments met the numerical target'}**: {hits} of "
         f"{sum(f['n'] for f in dev):,}. " + (
-            f"Of {sum(s['successes'].values())} natural scenarios that met the target in one model, {s['successes']['survived']} survived the independent "
-            "checks." if sum(s["successes"].values()) else "No natural scenario met the target either."),
+            f"Natural scenarios that met the target in one model: {sum(s['successes'].values())}. Of these, {s['successes']['survived']} survived the "
+            "independent checks." if sum(s["successes"].values()) else "No natural scenario met the target either."),
         f"- **Nature has not managed it either.** None of {c['weather_reports']:,} weather reports is a credible snow report. The closest sounding "
         f"({a0['time'][:10]}) needed the whole sky {a0['cooling_needed']:.1f} K colder, or {a0['era5']['cooling_needed']:.0f} K according to ERA5.\n",
         f"The melting model predicts rain or snow correctly in {v['all']['accuracy'] * 100:.0f}% of {v['all']['n']:,} observed cases at four other stations. "
