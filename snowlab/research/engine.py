@@ -189,12 +189,17 @@ class Engine:
         return jobs
 
     # -- running --------------------------------------------------------------
-    def _run(self, jobs: list[dict], pool: ThreadPoolExecutor | None, iteration: int) -> list[dict]:
+    def _run(self, jobs: list[dict], pool: ThreadPoolExecutor | None, iteration: int) -> list[dict] | None:
+        """Evaluate and commit a batch.  Returns None, with nothing stored, if a stop cut it short: the
+        same batch is regenerated on resume, so a stopped run stays identical to an uninterrupted one."""
+        stop = self._stop.is_set if pool else None       # a manual experiment is not part of the loop
+
         def one(j):
+            if stop and stop():
+                return None
             t = time.perf_counter()
             try:
-                r = evaluate(j["family"], j["params"], j.get("seed", 0), j["level"], j.get("refine", 1.0),
-                             stop=self._stop.is_set)
+                r = evaluate(j["family"], j["params"], j.get("seed", 0), j["level"], j.get("refine", 1.0), stop=stop)
             except Exception as exc:       # a crash of one experiment is a recorded result, not the end of the run
                 r = {"family": j["family"], "params": j["params"], "level": j["level"], "seed": j.get("seed", 0),
                      "status": "invalid", "score": 0.0, "proximity": 0.0, "code": "exception",
@@ -203,8 +208,8 @@ class Engine:
             return {**r, "hash": j["hash"], "strategy": j["strategy"], "parent_id": j.get("parent_id"),
                     "wall_s": time.perf_counter() - t}
         rows = list(pool.map(one, jobs)) if pool else [one(j) for j in jobs]
-        if self._stop.is_set():            # interrupted level-3 runs are repeated later, not stored
-            rows = [r for r in rows if r["code"] != "numerics" or r["metrics"].get("complete") is not False]
+        if stop and stop() and any(r is None or (r["code"] == "numerics" and r["metrics"].get("complete") is False) for r in rows):
+            return None
         self.store.commit_batch(self.run_id if pool else None, iteration, rows)
         return rows
 
@@ -233,7 +238,10 @@ class Engine:
         rows = [self.row(r) for r in self.store.q(
             "SELECT * FROM live WHERE status='numerical_success' AND falsification IS NULL AND level<3 "
             "ORDER BY id LIMIT ?", (limit,))]
-        for r, f in zip(rows, pool.map(lambda r: falsify(r["family"], r["params"], r["metrics"]), rows)):
+        for r, f in zip(rows, pool.map(
+                lambda r: None if self._stop.is_set() else falsify(r["family"], r["params"], r["metrics"]), rows)):
+            if f is None:                  # stopped; it is challenged when research resumes
+                continue
             self.store.set_falsification(r["id"], f)
             self.store.log(f"Challenge of #{r['id']} ({r['family']}, sounding {r['env_time']}): {f['verdict']}.", "notice")
 
@@ -275,6 +283,9 @@ class Engine:
                     self.status["current"] = (f"verifying {len(jobs) // 2} best results in 3-D flow" if verifying else
                                               f"{FAMILIES[jobs[0]['family']].title} ({jobs[0]['strategy']})" if jobs else "")
                     rows = self._run(jobs, pool, it)
+                    if rows is None:
+                        it -= 1
+                        break
                     if verifying:
                         self._verify_verdicts(rows)
                     self._falsify_new(pool)

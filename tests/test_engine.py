@@ -119,3 +119,20 @@ def test_only_one_engine_per_database(tmp_path):
     assert b.start(max_experiments=4, families=["natural_baseline"])
     b.wait()
     assert b.store.last_run()["state"] == "budget_reached"
+
+
+def test_stop_is_prompt_and_leaves_no_partial_batch(tmp_path):
+    e = Engine(tmp_path / "s.sqlite", limits(batch_size=64))
+    x = {"env_rank": 1.0, "rate_mm_h": 2.0, "L_meso_km": 100.0, "hours": 1.0, "moisten": 0.5, "w_max": 0.0}
+    e.single("melting_feedback", x)                          # compile first
+    before = e.store.counts()["total"]
+    e.start(max_experiments=0, families=["melting_feedback"])
+    while "melting" not in e.status["current"]:
+        time.sleep(0.02)
+    t = time.time()
+    e.stop()
+    assert time.time() - t < 15 and not e.running
+    n = e.store.one("SELECT COUNT(*) FROM experiments WHERE iteration>0 AND level>0")
+    assert n % 64 == 0 and e.store.last_run()["iteration"] == n // 64 and e.store.counts()["total"] >= before
+    r = e.single("natural_baseline", {"env_rank": 1.0, "rate_mm_h": 1.0, "cap_fac": 1.0, "dens": 1.0}, level=3)
+    assert r["status"] == "failed" and r["metrics"]["complete"]        # a stop does not leak into manual runs

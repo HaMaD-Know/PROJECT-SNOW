@@ -33,8 +33,8 @@ With an NVIDIA GPU and CUDA 12, `install.bat -Gpu` adds CuPy for mass screening.
 - **Findings**: the feasibility assessment and progress report, rebuilt from the database each time.
 - **System**: CPU, memory, storage and GPU limits, export, reproducibility audit, log.
 
-Research runs only after you press **Start research**. Choose *Continuous* or a fixed number. Pause and Stop finish the current batch
-and save. If the computer crashes, Start continues from the last checkpoint.
+Research runs only after you press **Start research**. Choose *Continuous* or a fixed number. Pause finishes the current batch. Stop ends
+within seconds; finished batches are saved and an unfinished one is repeated when you resume. If the computer crashes, Start continues from the last checkpoint.
 
 ## Command line
 

@@ -27,6 +27,9 @@ shown on the System page of the dashboard. Numbers from the campaign are in `res
 | Ranking used too coarse a size spectrum, 1.1 K off in the worst case | Mixed | Finer steps, tested for convergence |
 | A stored experiment pointed to a sounding by rank only | Not reproducible after a data update | Data fingerprint in every experiment's identity |
 | A budget that cut a batch short changed how it was sampled | Not reproducible | Full batch is drawn, then cut |
+| Maths library started threads on all cores | CPU limit not respected, surrogate fits 50 times slower | One thread per worker |
+| A resolved-flow run that could not finish counted as a refutation | Overstated the negative result | Such checks are now "inconclusive" |
+| Two programs could run research on one database | Duplicate work, false "interrupted" state | Operating-system lock |
 | Report said an extreme-value fit "has a finite end point" although that end lay beyond snow | Overstated the negative result | Text follows the fitted numbers |
 
 ## 3. An apparent success, and why it did not hold
