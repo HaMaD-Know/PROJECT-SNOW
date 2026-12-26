@@ -66,6 +66,18 @@ in 5.4 hours. It also passed the resolved-flow check at two resolutions. It then
 
 Those tests are now automatic. Every numerical success is challenged before it can be reported.
 
-## 4. Known limitations
+## 4. Final campaign
+
+Run with the corrected models: 3,072 experiments, none invalid, plus 1,988 kept from earlier model versions. An audit re-ran 40 of them; all 40 were
+identical to the last digit. Tables are in `results/RESEARCH_PROGRESS.md`; every experiment is in `results/experiments.sqlite.gz`.
+
+- **Device, up to 1 MW: no success.** The coldest air a device produced over the field was +2.1 degC.
+- **Natural snow: 68 scenarios met the target in the column model, none survived the challenge.** All rely on melting snow chilling the air, use 7 of the
+  coldest soundings, and need 23-56 mm of snowfall aloft. The gauge read 0.0 mm on every one of those days for which it has a value.
+- **Whole sky colder:** the smallest shift that worked was 5.4 K in the campaign.
+- **Mass screening** (`results/screening.json`): 0 of 500,000 random natural scenarios gave snow; the highest frozen fraction was 0.08. With the whole sky up
+  to 15 K colder, snow first appears between 2 and 3 K (1.4% of scenarios) and reaches 87% at 14-15 K.
+
+## 5. Known limitations
 
 See section 6 of `ASSUMPTIONS.md`. The main ones: no WRF run, no GPU test, not tried on a Windows computer yet.

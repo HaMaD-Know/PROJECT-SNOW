@@ -57,6 +57,24 @@ def _gain(st: Store, dev: dict) -> float:
     return max(r[0]["g"] or 0.0, 0.0) if r else 0.0
 
 
+def _natural_path(st: Store, c: dict) -> str:
+    """What the natural scenarios that met the target had to assume, and what the record says about it."""
+    import json
+    rows = st.q("SELECT env_time,params,falsification FROM live WHERE status='numerical_success' AND level=2 AND family='melting_feedback'")
+    if not rows:
+        return "No scenario of that kind met the target. The coldest soundings are dry; the wet days are mild."
+    x = [json.loads(r["params"]) for r in rows]
+    mm = [p["rate_mm_h"] * p["hours"] for p in x]
+    tests = [json.loads(r["falsification"])["tests"] for r in rows if r["falsification"]]
+    n = lambda k, v: sum(t.get(k, {}).get("passed") is v for t in tests)  # noqa: E731
+    return (f"In the column model it met the target in {len(rows)} scenarios, all on {len({r['env_time'] for r in rows})} of the coldest soundings, with "
+            f"{min(mm):.0f}-{max(mm):.0f} mm of steady snowfall aloft over at least {min(p['hours'] for p in x):.0f} hours (the wettest winter day on record "
+            f"gave {c['max_winter_day_mm']:.0f} mm). So the laws of physics do not forbid snow there. The weather record does not support it, though: of {len(tests)} "
+            f"scenarios challenged, {n('independent_profile', False)} give no lasting snow with the ERA5 profile of the same hour, {n('snow_cloud_present', False)} "
+            f"lack a snow-bearing cloud in the sounding, and of the {n('precipitation_occurred', False) + n('precipitation_occurred', True)} with a gauge reading "
+            f"that day, {n('precipitation_occurred', False)} fail because it was too dry. The coldest soundings are dry; the wet days are mild.")
+
+
 def _chilled(s: dict) -> str:
     """The shallow route: the least power, but the wrong microphysics."""
     pts = s["chill_points"]
@@ -138,16 +156,14 @@ def feasibility(st: Store) -> str:
           f"It did not in any winter examined. In the {len(x['winters'])} winters with enough soundings ({_winter(x['winters'][0])} to "
           f"{_winter(x['winters'][-1])}, with gaps) the closest approach ranged from "
           f"{min(x['annual_min_K']):.1f} to {max(x['annual_min_K']):.1f} K of missing cooling. " + _rarity(x),
-          "The only natural process able to chill the layer in place is melting of the snow itself. It needs several hours of "
-          "record-class precipitation falling into the coldest soundings. The coldest soundings are dry; the wet days are mild. The two "
-          "have not coincided in the record.\n",
+          "The only natural process able to chill the layer in place is melting of the snow itself. " + _natural_path(st, c) + "\n",
           "## Confidence\n",
           "| Statement | Confidence | Basis |", "|---|---|---|",
           "| A ~1 m device cannot keep snow from a cloud frozen down to the ground | Very high | First-law bound; shortfall of hundreds to thousands of times |",
           "| A ~1 m device cannot make snowfall in chilled surface air | High | Even 1 MW, hundreds of times what a TV-sized appliance handles, did not bring the air "
           "over the field to freezing |",
           "| No natural-energy trigger examined changes this | High | Each limit is set by conservation laws or observed profiles |",
-          f"| The melting model predicts rain versus snow | High | {v['all']['accuracy'] * 100:.1f}% correct on {v['all']['n']:,} observed cases; "
+          f"| The melting model predicts rain versus snow | High | {v['all']['accuracy'] * 100:.0f}% correct on {v['all']['n']:,} observed cases; "
           f"{v['Srinagar']['accuracy'] * 100:.0f}% at the only Himalayan station, where it predicts snow too often |",
           f"| Natural snow at this site is absent from the record and very unlikely in any one winter | High | {len(x['winters'])} winters of "
           "soundings; rarer extremes may be unsampled |",
