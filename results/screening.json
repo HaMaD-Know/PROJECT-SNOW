@@ -1,0 +1,127 @@
+{
+ "model_version": "3-bb067b95",
+ "note": "Fast level-1 screening over the 400 closest credible soundings, snowfall rate and microphysics uncertainty. 'snow' counts scenarios with at least half of the precipitation frozen and at least 0.1 mm/h of snow at the ground.",
+ "natural": {
+  "command": "python -m snowlab screen 500000 --seed 1",
+  "n": 500000,
+  "snow": 0,
+  "max_frozen": 0.07563239513592997,
+  "hist": [
+   499760,
+   240,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "by_dT": {},
+  "backend": "cpu",
+  "seconds": 373.9
+ },
+ "whole_sky_cooled_0_to_15_K_counterfactual": {
+  "command": "python -m snowlab screen 200000 --seed 2 --cooling 15",
+  "n": 200000,
+  "snow": 88380,
+  "max_frozen": 1.0,
+  "hist": [
+   101282,
+   1221,
+   1295,
+   1216,
+   1234,
+   1186,
+   1110,
+   1049,
+   969,
+   1058,
+   961,
+   954,
+   998,
+   1036,
+   959,
+   1070,
+   1109,
+   1210,
+   1330,
+   78753
+  ],
+  "by_dT": {
+   "0": [
+    13259,
+    0
+   ],
+   "1": [
+    13312,
+    0
+   ],
+   "2": [
+    13326,
+    185
+   ],
+   "3": [
+    13280,
+    925
+   ],
+   "4": [
+    13315,
+    1418
+   ],
+   "5": [
+    13365,
+    2909
+   ],
+   "6": [
+    13406,
+    4354
+   ],
+   "7": [
+    13446,
+    6124
+   ],
+   "8": [
+    13245,
+    7582
+   ],
+   "9": [
+    13272,
+    9070
+   ],
+   "10": [
+    13301,
+    10337
+   ],
+   "11": [
+    13346,
+    10986
+   ],
+   "12": [
+    13417,
+    11317
+   ],
+   "13": [
+    13411,
+    11578
+   ],
+   "14": [
+    13299,
+    11595
+   ]
+  },
+  "backend": "cpu",
+  "seconds": 170.9
+ }
+}

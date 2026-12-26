@@ -37,7 +37,7 @@ function report() {
   const r = scene.result, b = scene.budget, f = r.frozen_fraction, wif = scene.cooling > 0 || scene.precool || scene.power_w > meta.target.device_power_max_w * 1.001;
   $('sc-title').textContent = `${day(scene.time)}, ${scene.source === 'era5' ? 'ERA5' : 'radiosonde'}`; $('sc-sub').textContent = wif ? 'What-if run: outside real climate or device limits' : 'Simulated atmosphere, observed profile';
   const ok = f >= .5 && r.snow_seconds >= 300;
-  $('outcome').replaceChildren(tile('Snow on the ground?', ok ? (wif ? 'Yes, in the what-if' : 'Numerically yes') : f > .02 ? 'Mostly rain' : 'No, rain', ok && wif ? 'Never counts as success' : `${num(f * 100, 1)}% arrived frozen, 50% needed`),
+  $('outcome').replaceChildren(tile('Snow on the ground?', ok ? (wif ? 'Yes, in the what-if' : 'Numerically yes') : r.refrozen_fraction > .3 ? 'No, ice pellets' : f > .02 ? 'Mostly rain' : 'No, rain', ok && wif ? 'Never counts as success' : `${num(f * 100, 1)}% arrived as snow, 50% needed${r.refrozen_fraction > .02 ? `; ${num(r.refrozen_fraction * 100, 0)}% as refrozen rain` : ''}`),
     tile('Snow duration', `${num(r.snow_seconds / 60, 0)} min`, 'Goal: 5 to 10 min'), tile('Melting layer', `${num(scene.profile.wbz, 0)} m`, 'Snow survives about 200 to 600 m'),
     tile('Power for 5 min of snow', si(b.power_required_W), `${num(b.power_required_W / meta.target.device_power_max_w, 0)} times a 1 MW device`), tile('Vertical wind', `${num(r.w_min, 1)} to ${num(r.w_max, 1)}`, 'm/s, strongest down and up'));
 }
