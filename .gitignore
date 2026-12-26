@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.nbi
+*.nbc
+.venv/
+data/raw/
+data/settings.json
+data/*.sqlite*
+exports/
+.pytest_cache/
+*.log
