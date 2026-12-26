@@ -127,6 +127,19 @@ class Soundings:
         f = ms / np.maximum(np.hypot(self._umed, self._vmed), 0.1)
         self._umed, self._vmed = self._umed * f, self._vmed * f
         self.summary["wind_low"] = np.where(bad, np.nan, self.summary["wind_low"])
+        x = PROCESSED / "dibrugarh_crosscheck.npz"
+        n = len(self.time)
+        self.synop_T, self.mismatch = np.full(n, np.nan), np.zeros(n, bool)
+        if x.exists():
+            with np.load(x) as f:
+                if len(f["time"]) == n:
+                    self.synop_T, self.mismatch = f["synop_T"], f["mismatch"]
+
+    def credible(self) -> np.ndarray:
+        """Soundings usable as evidence: not a climatological outlier, humidity sensor alive, and
+        surface temperature not contradicted by the synoptic report."""
+        s = self.summary
+        return ~s["outlier"].astype(bool) & (s["rh_low"] > 0.15) & ~self.mismatch
 
     def __len__(self):
         return len(self.time)
@@ -140,13 +153,33 @@ class Soundings:
         else:
             u, v = self._u[i] / 10.0, self._v[i] / 10.0
         return {"z": self.z, "T": T, "q": q, "p": p, "u": u, "v": v, "time": str(self.time[i]),
-                "wind_imputed": bool(self.wind_imputed[i])}
+                "wind_imputed": bool(self.wind_imputed[i]), "index": int(i)}
 
     def index_of(self, time: str) -> int:
         k = np.nonzero(self.time == np.datetime64(time, "h"))[0]
         if not len(k):
             raise KeyError(f"no cold-season sounding at {time}")
         return int(k[0])
+
+
+def surface_crosscheck(snd: Soundings) -> dict:
+    """Compare each sounding's surface temperature with the independent synoptic report at the same
+    airfield within 100 minutes.  A difference above 2.5 K means one record is wrong, so the
+    sounding is not trusted as evidence of an extreme."""
+    with np.load(PROCESSED / "dibrugarh_surface.npz") as f:
+        ok = np.isfinite(f["T"])
+        ht, T = f["time"][ok], f["T"][ok]
+    st = snd.time.astype("datetime64[m]")
+    w = np.timedelta64(100, "m")
+    a, b = np.searchsorted(ht, st - w), np.searchsorted(ht, st + w)
+    obs = np.full(len(st), np.nan, "f4")
+    for i in np.nonzero(b > a)[0]:
+        k = a[i] + np.argmin(np.abs(ht[a[i]:b[i]] - st[i]))
+        obs[i] = T[k]
+    d = snd.summary["t_sfc"] - obs
+    bad = np.abs(d) > 2.5
+    np.savez_compressed(PROCESSED / "dibrugarh_crosscheck.npz", time=snd.time, synop_T=obs, mismatch=bad)
+    return {"paired": int(np.isfinite(d).sum()), "median_diff_K": float(np.nanmedian(d)), "mismatched": int(bad.sum())}
 
 
 def rank_analogues(snd: Soundings, workers: int = 4) -> dict:
@@ -179,7 +212,7 @@ def snow_report_audit(h: dict, g: dict) -> list[dict]:
     out = []
     for i in np.nonzero(code)[0]:
         t = h["time"][i]
-        near = (np.abs((h["time"] - t).astype(int)) <= 12 * 60) & np.isfinite(h["T"])
+        near = (np.abs(h["time"] - t) <= np.timedelta64(720, "m")) & np.isfinite(h["T"])
         tmin = float(h["T"][near].min()) if near.any() else None
         tmax = float(h["T"][near].max()) if near.any() else None
         j = np.nonzero(g["date"] == t.astype("datetime64[D]"))[0]
@@ -187,10 +220,103 @@ def snow_report_audit(h: dict, g: dict) -> list[dict]:
         nearest = None
         if near.any():
             k = np.nonzero(near)[0]
-            nearest = float(h["T"][k[np.argmin(np.abs((h["time"][k] - t).astype(int)))]])
+            nearest = float(h["T"][k[np.argmin(np.abs(h["time"][k] - t))]])
         cred = nearest is not None and nearest < 3.0 and (tmax is None or tmax < 8.0)
         out.append({"time": str(t), "code": int(h["mw"][i]),
                     "temperature_reported": bool(np.isfinite(h["T"][i])),
                     "nearest_T": nearest, "Tmin_24h": tmin, "Tmax_24h": tmax, "daily_mean": tavg,
                     "credible": bool(cred)})
     return out
+
+
+def top_times(snd: Soundings, n: int) -> list[str]:
+    """Hours of the ``n`` credible soundings closest to snow."""
+    with np.load(PROCESSED / "dibrugarh_analogues.npz") as f:
+        d = f["cooling_needed"]
+    c = snd.credible()
+    return [str(snd.time[i]) for i in np.argsort(d, kind="stable") if c[i]][:n]
+
+
+def extreme_value(snd: Soundings, nboot: int = 200, seed: int = 0) -> dict:
+    """Annual minima of 'cooling needed' and two extreme-value fits of the chance of reaching zero.
+
+    GEV follows the data (here it has a finite end point); Gumbel has an unbounded tail and is the
+    more permissive choice.  Both extrapolate from a few dozen winters and assume a stationary climate."""
+    from scipy.stats import genextreme, gumbel_r
+    with np.load(PROCESSED / "dibrugarh_analogues.npz") as f:
+        d = f["cooling_needed"].astype(float)
+    ok = snd.credible() & (d < 39)
+    yr = snd.time.astype("datetime64[Y]").astype(int) + 1970
+    mon = snd.summary["month"]
+    winter = np.where(mon >= 11, yr + 1, yr)
+    W, best = [], []
+    for w in np.unique(winter[ok]):
+        m = ok & (winter == w)
+        if m.sum() >= 40:
+            W.append(int(w))
+            best.append(float(d[m].min()))
+    x = -np.array(best)
+    rng = np.random.default_rng(seed)
+    c, loc, sc = genextreme.fit(x)
+    boot = [float(gumbel_r.sf(0.0, *gumbel_r.fit(rng.choice(x, len(x))))) for _ in range(nboot)]
+    return {"winters": W, "annual_min_K": [round(v, 2) for v in best], "gev_shape": float(c),
+            "gev_p": float(genextreme.sf(0.0, c, loc, sc)),
+            "gev_closest_possible_K": float(-(loc + sc / c)) if c > 0 else None,
+            "gumbel_p": float(gumbel_r.sf(0.0, *gumbel_r.fit(x))), "gumbel_p_upper95": float(np.percentile(boot, 95)),
+            "trend_K_per_decade": float(np.polyfit(W, best, 1)[0]) * 10}
+
+
+def report() -> dict:
+    """Everything the dashboard and the documents quote about Dibrugarh's climate."""
+    snd = Soundings()
+    s, c = snd.summary, snd.credible()
+    with np.load(PROCESSED / "dibrugarh_analogues.npz") as f:
+        d = f["cooling_needed"].astype(float)
+    with np.load(PROCESSED / "dibrugarh_daily.npz") as f:
+        g = {k: f[k] for k in f.files}
+    with np.load(PROCESSED / "dibrugarh_surface.npz") as f:
+        h = {k: f[k] for k in f.files}
+    a = snd.all
+    monthly = []
+    for m in range(1, 13):
+        k = (a["month"] == m) & ~a["outlier"].astype(bool)
+        gm = g["date"].astype("datetime64[M]").astype(int) % 12 + 1 == m
+        tn = np.where(g["tmin_bad"], np.nan, g["TMIN"])[gm]
+        monthly.append({"month": m, "n": int(k.sum()), "fzl_median": float(np.median(a["fzl"][k])),
+                        "fzl_p01": float(np.percentile(a["fzl"][k], 1)), "wbz_median": float(np.median(a["wbz"][k])),
+                        "wbz_p01": float(np.percentile(a["wbz"][k], 1)), "rh_low": float(np.median(a["rh_low"][k])),
+                        "pw": float(np.median(a["pw"][k])), "tmin_mean": float(np.nanmean(tn)), "tmin_min": float(np.nanmin(tn))})
+    order = [i for i in np.argsort(d, kind="stable") if c[i]][:30]
+    era = {}
+    p = PROCESSED / "era5_cases.npz"
+    if p.exists():
+        with np.load(p) as f:
+            for i, t in enumerate(f["time"]):
+                pr = {"z": f["z"].astype(float), **{k: f[k][i].astype(float) for k in ("T", "q", "p", "u", "v")}}
+                era[str(t)] = {"cooling_needed": float(pt.cooling_needed(pr, 0.5, 2.0, dz=25.0, nbins=10)),
+                               "wbz": pt.wet_bulb_zero(pr["z"], pr["T"], pr["q"], pr["p"]),
+                               "t_sfc": float(pr["T"][0] - T0), "precip_mm_h": float(f["precip"][i]) * 3600,
+                               "snow_mm_h": max(float(f["snow"][i]) * 3600, 0.0)}
+    day = {str(x): float(v) for x, v in zip(g["date"], g["PRCP"]) if np.isfinite(v)}
+    analogues = [{"time": str(snd.time[i]), "cooling_needed": float(d[i]), "t_sfc": float(s["t_sfc"][i]),
+                  "wbz": float(s["wbz"][i]), "fzl": float(s["fzl"][i]), "snow_cloud_depth": float(s["snow_cloud_depth"][i]),
+                  "synop_T": None if not np.isfinite(snd.synop_T[i]) else float(snd.synop_T[i]),
+                  "gauge_mm": day.get(str(snd.time[i])[:10]), "era5": era.get(str(snd.time[i]))} for i in order]
+    mo = g["date"].astype("datetime64[M]").astype(int) % 12 + 1
+    djf = np.isin(mo, (12, 1, 2))
+    wet = djf & (g["PRCP"] >= 10) & np.isfinite(g["TAVG"])
+    tn = np.where(g["tmin_bad"], np.nan, g["TMIN"])
+    cold_days = [{"date": str(g["date"][i]), "tmin": round(float(tn[i]), 1)} for i in np.argsort(np.where(np.isfinite(tn), tn, 99))[:10]]
+    aud = snow_report_audit(h, g)
+    pairs = [x for x in analogues if x["era5"]]
+    return {"soundings_used": int(len(a["time"])), "cold_season": int(len(snd)), "credible": int(c.sum()),
+            "first": str(a["time"][0]), "last": str(a["time"][-1]), "monthly": monthly, "analogues": analogues,
+            "min_cooling_sonde": float(d[c].min()),
+            "min_cooling_era5": min((x["era5"]["cooling_needed"] for x in pairs), default=None),
+            "mean_era5_minus_sonde": float(np.mean([x["era5"]["cooling_needed"] - x["cooling_needed"] for x in pairs])) if pairs else None,
+            "wbz_min": float(s["wbz"][c].min()), "wbz_p01": float(np.percentile(s["wbz"][c], 1)),
+            "fzl_min": float(s["fzl"][c].min()), "coldest_days": cold_days,
+            "tmin_rejected": int(g["tmin_bad"].sum()), "max_winter_day_mm": float(np.nanmax(g["PRCP"][djf])),
+            "wet_winter_days": int(wet.sum()), "coldest_wet_day_mean_C": float(g["TAVG"][wet].min()),
+            "snow_reports": aud, "credible_snow_reports": sum(x["credible"] for x in aud),
+            "weather_reports": int((h["mw"] >= 0).sum()), "extreme": extreme_value(snd)}

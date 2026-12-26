@@ -209,9 +209,11 @@ def integrate(z, dz, p, T0_env, q0_env, u, v, w_asc, nt, dt, d_cls, flux_top, t_
             # 5. device heat extraction (field only), W m-2 per layer
             if c == 1 and t_on <= time <= t_off:
                 for k in range(nz):
-                    if dev_heat[k] != 0.0:
-                        T[c, k] -= dev_heat[k] * dt / (dm[k] * CPD)
-                        bud[c, 7] -= dev_heat[k] * dt
+                    if dev_heat[k] != 0.0 and T[c, k] > 263.15:
+                        # thermostat: an ideal device stops at -10 degC instead of wasting effort
+                        h = min(dev_heat[k] * dt, (T[c, k] - 263.15) * dm[k] * CPD)
+                        T[c, k] -= h / (dm[k] * CPD)
+                        bud[c, 7] -= h
             # 6. turbulent mixing, implicit, on static energy and water
             for k in range(1, nz):
                 zi = 0.5 * (z[k] + z[k - 1])
@@ -345,7 +347,8 @@ def run(prof: dict, rate_mm_h: float = 2.0, hours: float = 3.0, dz: float = 50.0
 
     rate_mm_h      natural snowfall rate entering the top (the precipitating cloud above)
     L_meso         horizontal extent of the natural precipitation system, m
-    device_power_w heat removed from the field column (net; exporting that heat is not modelled)
+    device_power_w heat removed from the field column (net; exporting that heat is not modelled);
+                   extraction pauses wherever the air has reached -10 degC
     boost          multiplies natural snowfall over the field only (upper bound for any
                    precipitation-efficiency mechanism); water is budgeted as extra inflow
     moisten        0..1 raises initial RH towards saturation (precipitating environment)

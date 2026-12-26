@@ -299,15 +299,18 @@ def start_height(z, T, q, p) -> float:
 
 
 def cooling_needed(prof: dict, target: float = 0.5, rate_mm_h: float = 2.0, lo: float = 40.0, **kw) -> float:
-    """Uniform cooling of the entire profile (K, RH fixed) for a fraction ``target`` of the
-    snow mass to reach the ground still frozen.  0 if it already does.  A diagnostic
-    'distance from snow'; it is not a mechanism."""
-    if run_l1(prof, rate_mm_h, **kw)["survival"] >= target:
+    """Uniform cooling of the entire profile (K, RH fixed) for the surface precipitation to be at least
+    ``target`` frozen, with at least 10% of the mass leaving the cloud reaching the ground.
+    0 if that already holds.  A diagnostic 'distance from snow'; it is not a mechanism."""
+    def lands(d):
+        r = run_l1(prof, rate_mm_h, dT=-d, **kw)
+        return r["frozen_fraction"] >= target and r["survival"] >= 0.1
+    if lands(0.0):
         return 0.0
     a, b = 0.0, lo
     for _ in range(12):
         m = 0.5 * (a + b)
-        if run_l1(prof, rate_mm_h, dT=-m, **kw)["survival"] >= target:
+        if lands(m):
             b = m
         else:
             a = m

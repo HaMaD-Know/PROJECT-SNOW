@@ -377,7 +377,7 @@ class Anelastic:
         w[:, :, 0] = 0.0
         w[:, :, -1] = 0.0
         _divergence(u, v, w, self.rho, self.rhof, self.dx, self.dy, self.dz, d)
-        h = sfft.rfftn(d, axes=(1, 0)) if False else sfft.fft(sfft.rfft(d, axis=0), axis=1)
+        h = sfft.fft(sfft.rfft(d, axis=0), axis=1)
         m = h.reshape(-1, self.nz)
         _solve_modes(m, self.lam, self.rho, self.rhof, self.dz)
         pi = sfft.irfft(sfft.ifft(m.reshape(h.shape), axis=1), n=self.nx, axis=0)
@@ -419,8 +419,11 @@ class Anelastic:
         self.u, self.v, self.w, self.th, self.qv, self.qc = u, v, w, a, b, c
         # sources and boundary relaxation
         if self.sink is not None and self.sink_power:
-            self.th -= dt * self.sink_power * self.sink / (CPD * self.exner)
-            self.sink_energy += dt * self.sink_power
+            # thermostat at -10 degC, as in the column model
+            d = np.clip(dt * self.sink_power * self.sink / (CPD * self.exner), 0.0,
+                        np.maximum(self.th - 263.15 / self.exner, 0.0))
+            self.th -= d
+            self.sink_energy += float((d * self.exner * self.rho).sum() * CPD * self.dx * self.dy * self.dz)
         if self.t_ground is not None:
             s = np.hypot(self.u[:, :, 0], self.v[:, :, 0]) + 0.3
             self.th[:, :, 0] += dt * self.cd * s * (self.t_ground / self.exner[0] - self.th[:, :, 0]) / self.dz

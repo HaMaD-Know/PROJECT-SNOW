@@ -1,0 +1,173 @@
+"""Writes the research progress report and the feasibility assessment from stored results."""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+import numpy as np
+
+from ..config import SITE, TARGET
+from . import analysis
+from .hypotheses import FAMILIES
+from .store import Store
+
+
+def _f(v, spec=".2f", none="not reached"):
+    return none if v is None else format(v, spec)
+
+
+def _mw(v) -> str:
+    return "not reached" if v is None else f"{v / 1e6:,.0f} MW"
+
+
+def _rarity(x: dict) -> str:
+    end = x["gev_closest_possible_K"]
+    if end is not None and end > 0:
+        a = f"A generalized-extreme-value fit to these minima ends {end:.1f} K short of snow, so it rules snow out"
+    else:
+        a = f"A generalized-extreme-value fit to these minima gives a chance of about {x['gev_p'] * 100:.2g}% per winter"
+    return (a + f"; the simpler Gumbel fit gives {x['gumbel_p'] * 100:.2g}% (95% upper limit {x['gumbel_p_upper95'] * 100:.2g}%). These are "
+            "upper estimates of a cold enough sky, not of snow: they use the radiosonde values, which run colder than ERA5, and they "
+            "do not require precipitation at the same moment. They also extrapolate well beyond the data and assume an unchanging climate.")
+
+
+def _gifted(st: Store) -> str:
+    """What the resolved-flow model says about a narrow cold column that costs nothing."""
+    import json
+    rows = [(json.loads(r["params"])["width_m"], r["frozen"] or 0.0) for r in st.q(
+        "SELECT params,frozen FROM experiments WHERE family='gifted_column' AND level=3 AND status NOT IN ('rejected','invalid')")]
+    near = [f for w, f in rows if w <= 100]
+    if not near:
+        return "No resolved-flow run of a free cold column has been made yet."
+    return (f"In {len(near)} resolved-flow runs a column up to 100 m wide was handed a perfectly cold, snow-filled atmosphere for free. "
+            f"At best {max(near) * 100:.0f}% of the following 10 minutes' precipitation landed frozen (50% needed): the cold air sinks, "
+            "drifts off with the wind and is replaced by warm air.")
+
+
+def verdict(s: dict, c: dict) -> str:
+    """The headline conclusion, derived from the evidence rather than asserted."""
+    if s["successes"]["survived"]:
+        return "unresolved: a natural scenario survived every internal challenge and needs an external model"
+    dev = [f for k, f in s["families"].items() if f["uses_device"] and not f["counterfactual"]]
+    if any(f["counts"].get("numerical_success") for f in dev):
+        return "unresolved: a device scenario met the numerical target; see the challenge results"
+    if sum(f["n"] for f in dev) < 200:
+        return "not yet settled: fewer than 200 device experiments have been run"
+    return "not feasible"
+
+
+def feasibility(st: Store) -> str:
+    s, c, v = analysis.summary(st, sensitivity=False), analysis.climate_cached(), analysis.validation_cached()
+    e, x = s["energy"], c["extreme"]
+    a0 = c["analogues"][0]
+    dev = {k: f for k, f in s["families"].items() if f["uses_device"] and not f["counterfactual"]}
+    ndev = sum(f["n"] for f in dev.values())
+    best = max((f["best_frozen"] or 0) for f in dev.values()) if dev else 0
+    er = a0["era5"]
+    paired = [q for q in c["analogues"] if q["era5"]]
+    L = []
+    L += [f"# Feasibility assessment\n",
+          f"*Generated {time.strftime('%Y-%m-%d')} from {s['counts']['total']:,} stored records. "
+          "Computer simulation only; nothing here has been tested outdoors.*\n",
+          f"**Conclusion: {verdict(s, c)}.** The question is whether a ~1 m device can trigger natural snowfall over the "
+          f"{TARGET.length_m:.0f} x {TARGET.width_m:.0f} m field at {SITE.name.split(',')[0]}, Dibrugarh. The answer holds within the "
+          "physics and data examined here.\n",
+          "## Why\n",
+          f"1. **The warm layer is far too deep.** Snow survives only about 200-600 m of air with a wet bulb above 0 degC. In "
+          f"{c['credible']:,} credible cold-season soundings (1945-2026) the wet-bulb zero was never below {c['wbz_min']:.0f} m "
+          f"above ground, and was above {c['wbz_p01']:.0f} m 99% of the time.",
+          f"2. **The energy is out of reach.** Cooling the air that passes over the field for just 5 minutes of snow needs at "
+          f"least {e['min_W'] / 1e9:.2g} GW in the most favourable of the {e['n']} closest soundings (median {e['median_W'] / 1e9:.2g} GW). "
+          f"A deliberately generous 1 MW device falls short by a factor of {e['ratio_min']:,.0f} or more. This is a lower bound: it grants "
+          "free evaporation, no mixing, no sinking and free disposal of the extracted heat.",
+          "3. **Cold air does not stay put.** " + _gifted(st),
+          "4. **Triggering does not help, because nothing is waiting to be triggered.** Every mechanism that uses natural energy "
+          "(evaporation, mixing, radiation, melting) runs into a limit set by the warm layer itself, not by a missing trigger.\n",
+          "## Evidence\n",
+          "| Question | Result |", "|---|---|",
+          f"| Device experiments run (all mechanisms) | {ndev:,} |",
+          f"| Highest frozen fraction at the ground in any device experiment | {best:.2f} (0.50 needed) |",
+          f"| Device experiments that met the target | {sum(f['counts'].get('numerical_success', 0) for f in dev.values())} |",
+          f"| Natural scenarios that met the target numerically | {sum(s['successes'].values())} |",
+          f"| ... of which survived the falsification tests | {s['successes']['survived']} |",
+          f"| Cooling of the whole troposphere needed, closest credible sounding ({a0['time']} UTC) | {a0['cooling_needed']:.1f} K |",
+          f"| Same date in ERA5 | {_f(er and er['cooling_needed'], '.1f', 'n/a')} K |",
+          f"| Smallest cooling needed in ERA5 among the {len(paired)} closest cases | {_f(c['min_cooling_era5'], '.1f', 'n/a')} K |",
+          f"| Coldest daily mean on a winter day with at least 10 mm precipitation | {c['coldest_wet_day_mean_C']:.1f} degC |",
+          f"| Credible snow reports among {c['weather_reports']:,} present-weather observations | {c['credible_snow_reports']} |",
+          f"| Lowest power that worked in the column model (ignores sinking air) | {_mw(s['min_power_success_l2'])} |",
+          f"| Lowest power that worked in resolved flow | {_mw(s['min_power_success_l3'])} |\n",
+          "## Could it ever snow there naturally?\n",
+          f"It did not in any winter examined. In the {len(x['winters'])} winters with enough soundings ({x['winters'][0]} to "
+          f"{x['winters'][-1]}, with gaps) the closest approach ranged from "
+          f"{min(x['annual_min_K']):.1f} to {max(x['annual_min_K']):.1f} K of missing cooling. " + _rarity(x),
+          "The only natural process able to chill the layer in place is melting of the snow itself. It needs several hours of "
+          "record-class precipitation falling into the coldest soundings. The coldest soundings are dry; the wet days are mild. The two "
+          "have not coincided in the record.\n",
+          "## Confidence\n",
+          "| Statement | Confidence | Basis |", "|---|---|---|",
+          "| A ~1 m device cannot do this by cooling | Very high | First-law bound; shortfall of hundreds to thousands of times |",
+          "| No natural-energy trigger examined changes this | High | Each limit is set by conservation laws or observed profiles |",
+          f"| The melting model predicts rain versus snow | High | {v['all']['accuracy'] * 100:.1f}% correct on {v['all']['n']:,} observed cases |",
+          f"| Natural snow at this site is absent from the record and very unlikely in any one winter | High | {len(x['winters'])} winters of "
+          "soundings; rarer extremes may be unsampled |",
+          "| Exact numbers (power, cooling) | Moderate | Sounding error about 1-2 K; simplified radiation and turbulence |\n",
+          "## What this does not show\n",
+          "- It is not a proof that no unknown mechanism exists. It covers mechanisms with accepted physics.",
+          "- WRF or another independent mesoscale model has not been run. `python -m snowlab wrf-export` writes the input sounding for one.",
+          "- Hail does reach the ground here (for example Moran, 27 December 2022, widely shared as 'snow'). It is not snowfall and is not counted.\n",
+          "## Where the goal would become realistic\n",
+          f"The median January wet-bulb zero over Dibrugarh is {c['monthly'][0]['wbz_median']:.0f} m above ground. Ground at about that "
+          "height, in the hills to the north, meets the layer where snow survives in an ordinary winter storm. At Dibrugarh the obstacle "
+          "is the climate of the site, not the quality of the device."]
+    return "\n".join(L) + "\n"
+
+
+def progress(st: Store) -> str:
+    s, c, v = analysis.summary(st), analysis.climate_cached(), analysis.validation_cached()
+    L = [f"# Research progress report\n", f"*Generated {time.strftime('%Y-%m-%d %H:%M')} UTC from the experiment database.*\n",
+         "## Totals\n", "| Outcome | Records |", "|---|---|"]
+    names = {"failed": "Failed", "rejected": "Rejected by the physics gate", "invalid": "Invalid (numerics)",
+             "numerical_success": "Numerical success (before challenge)", "counterfactual_success": "Counterfactual success (never counts)"}
+    L += [f"| {n} | {s['counts'].get(k, 0):,} |" for k, n in names.items()] + [f"| **All** | **{s['counts']['total']:,}** |\n"]
+    L += ["## Results by hypothesis\n",
+          "| Hypothesis | Runs | Met target | Best frozen fraction | Best in 3-D flow | Closest sounding |", "|---|---|---|---|---|---|"]
+    for k, f in s["families"].items():
+        met = f["counts"].get("numerical_success", 0) + f["counts"].get("counterfactual_success", 0)
+        L.append(f"| {f['title']}{' *(counterfactual)*' if f['counterfactual'] else ''} | {f['n']:,} | {met} | {_f(f['best_frozen'], '.2f', '-')} | "
+                 f"{_f(f['best_frozen_l3'], '.2f', '-')} | {f['best']['env_time'] if f['best'] else '-'} |")
+    L += ["\n## Why experiments failed\n", "| Limiting factor | Count |", "|---|---|"]
+    L += [f"| {r['code'].replace('_', ' ')} | {r['n']:,} |" for r in s["failure_codes"]]
+    L += ["\n## Attempts to break the numerical successes\n",
+          f"{sum(s['successes'].values())} natural scenarios met the target in one model level. Falsified: {s['successes']['falsified']}; "
+          f"undecided for lack of independent data: {s['successes']['undecided']}; survived: {s['successes']['survived']}; "
+          f"pending: {s['successes']['pending']}.\n",
+          "| Test | Passed | Failed | No data |", "|---|---|---|---|"]
+    L += [f"| {t.replace('_', ' ')} | {a['passed']} | {a['failed']} | {a['unknown']} |" for t, a in s["challenge_tests"].items()]
+    L += ["\n## Checks of lower-level results in the resolved-flow model\n", "| Hypothesis | Verdict | Count |", "|---|---|---|"]
+    L += [f"| {FAMILIES[r['family']].title} | {r['verdict'].replace('_', ' ')} | {r['n']} |" for r in s["verdicts"]]
+    L += ["\n## What controls the outcome (Sobol total indices of a surrogate)\n", "| Hypothesis | Surrogate R2 | Most influential inputs |", "|---|---|---|"]
+    for k, q in s["sensitivity"].items():
+        if q["ST"]:
+            top = sorted(q["ST"].items(), key=lambda t: -t[1])[:3]
+            L.append(f"| {FAMILIES[k].title} | {q['r2']:.2f} | {', '.join(f'{n} {x:.2f}' for n, x in top)} |")
+    L += ["\n## Validation status\n",
+          f"- Rain/snow at the ground, {v['all']['n']:,} observed cases at four stations: accuracy {v['all']['accuracy']:.3f}, Heidke skill "
+          f"{v['all']['hss']:.3f}, snow bias {v['all']['bias']:.2f} (above 1 means the model favours snow).",
+          f"- Historical data: {c['soundings_used']:,} Dibrugarh soundings from {c['first'][:10]} to {c['last'][:10]}; {c['credible']:,} "
+          f"of {c['cold_season']:,} cold-season soundings pass every credibility test.",
+          f"- ERA5 puts the closest cases {_f(c['mean_era5_minus_sonde'], '.1f', 'n/a')} K further from snow than the radiosondes on average."]
+    a = s["audit"]
+    if a:
+        L.append(f"- Reproducibility audit: {a['checked']} random experiments re-run, {len(a['mismatched'])} differed.")
+    return "\n".join(L) + "\n"
+
+
+def write_all(st: Store, folder: Path) -> list[Path]:
+    folder.mkdir(parents=True, exist_ok=True)
+    out = []
+    for name, fn in (("FEASIBILITY.md", feasibility), ("RESEARCH_PROGRESS.md", progress)):
+        p = folder / name
+        p.write_text(fn(st), encoding="utf-8")
+        out.append(p)
+    return out

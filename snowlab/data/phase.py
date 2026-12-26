@@ -53,7 +53,7 @@ def build(raw_dir: Path, max_per_station: int = 400, t_window=(-6.0, 9.0), seed:
         cand = []
         for r in igra.read(igra.download(sid, raw_dir), months={1, 2, 3, 4, 10, 11, 12}, years=(y0, y1)):
             t = r.time.astype("datetime64[m]")
-            a, b = np.searchsorted(s["time"], [t - 75, t + 76])
+            a, b = np.searchsorted(s["time"], [t - np.timedelta64(75, "m"), t + np.timedelta64(76, "m")])
             near = cls[a:b][cls[a:b] >= 0]
             mixed = any(mw in (68, 69, 83, 84, 66, 67, 56, 57, 79) for mw in s["mw"][a:b])
             if len(near) == 0 or near.min() != near.max() or mixed:

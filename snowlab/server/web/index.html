@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project Snow</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><h1>Project Snow</h1><p>Atmospheric research simulator for BCPL Township, Dibrugarh</p></div>
+  <nav id="tabs" aria-label="Views">
+    <button data-v="sim" class="on">Simulation</button><button data-v="research">Research</button>
+    <button data-v="climate">Climate record</button><button data-v="findings">Findings</button><button data-v="system">System</button>
+  </nav>
+  <div class="engine">
+    <span id="state" class="pill">idle</span>
+    <select id="mode" aria-label="How long to run"><option value="0">Continuous</option><option value="100">100 experiments</option><option value="1000">1,000 experiments</option><option value="10000">10,000 experiments</option></select>
+    <button id="b-start" class="primary">Start research</button><button id="b-pause">Pause</button><button id="b-stop">Stop</button>
+  </div>
+</header>
+<p class="notice"><strong>Simulated.</strong> Everything drawn here is model output or archived data, not live weather. This tool studies feasibility only and controls no equipment.</p>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<main>
+<section id="v-sim" class="view">
+  <div class="simgrid">
+    <form id="scn" class="card controls">
+      <h2>Scenario</h2>
+      <label>Historical sounding<select id="s-time"></select></label>
+      <div id="s-note" class="hint"></div>
+      <label>Data source<select id="s-src"><option value="sonde">Radiosonde (favours snow)</option><option value="era5">ERA5 reanalysis</option></select></label>
+      <label>Natural snowfall aloft <output id="o-rate"></output><input type="range" id="s-rate" min="0" max="100" value="58"></label>
+      <label>Target width and length <output id="o-width"></output><input type="range" id="s-width" min="20" max="1000" step="10" value="50"></label>
+      <label>Heat removed by device <output id="o-power"></output><input type="range" id="s-power" min="0" max="100" value="0"></label>
+      <label>Height of cooled air <output id="o-top"></output><input type="range" id="s-top" min="50" max="2000" step="50" value="100"></label>
+      <fieldset><legend>What if? (never counts as success)</legend>
+        <label>Whole sky colder by <output id="o-cool"></output><input type="range" id="s-cool" min="0" max="20" step="0.5" value="0"></label>
+        <label class="check"><input type="checkbox" id="s-gift"> Give the field a perfectly cold column, free</label>
+      </fieldset>
+      <button class="primary wide" id="s-run">Run simulation</button>
+    </form>
+
+    <div class="stage">
+      <div id="gl"><div id="gl-msg">Preparing the first simulation&hellip;</div>
+        <div class="overlay tl"><strong id="sc-title"></strong><span id="sc-sub"></span></div>
+        <div class="overlay tr" id="toggles"></div>
+        <div class="overlay bl" id="key"></div>
+        <div class="overlay br"><button data-cam="column">Whole column</button><button data-cam="field">Field</button><button data-cam="region">Region</button></div>
+      </div>
+      <div class="player">
+        <button id="play" aria-label="Play or pause">Pause</button>
+        <input type="range" id="t" min="0" max="39" step="0.01" value="0" aria-label="Time">
+        <output id="tlab">0:00</output>
+        <label>Speed<select id="speed"><option value="5">5x</option><option value="15" selected>15x</option><option value="30">30x</option><option value="60">60x</option></select></label>
+      </div>
+      <div id="outcome" class="outcome"></div>
+    </div>
+
+    <div class="side">
+      <div class="card"><div class="cardhead"><h2>Cross-section</h2>
+        <select id="xvar" aria-label="Variable"><option value="T">Temperature</option><option value="dT">Change from undisturbed air</option><option value="rh">Relative humidity</option><option value="w">Vertical wind</option><option value="qc">Cloud water</option></select></div>
+        <canvas id="xs" height="300"></canvas><div id="xkey"></div>
+        <p class="hint">Dark line: 0 &deg;C. The bracket marks the target field. Height and width share one scale only in the 3-D view.</p></div>
+      <div class="card"><h2>Vertical profile</h2><div id="prof"></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="v-research" class="view" hidden>
+  <div class="tiles" id="tiles"></div>
+  <div class="cols">
+    <div class="card"><h2>How much of the snow arrived frozen?</h2><p class="hint">Best result per hypothesis at its own model level. At least 0.5 is needed. Counterfactual families step outside device or climate limits on purpose.</p><div id="c-fam"></div></div>
+    <div class="card"><h2>Power needed against power available</h2><p class="hint">Each dot is one experiment with heat extraction over the field. Column model, which ignores that cold air sinks.</p><div id="c-pow"></div></div>
+    <div class="card"><h2>Least power for 5 minutes of snow</h2><p class="hint">Energy balance of the air crossing the field, for the 200 soundings closest to snow. A lower bound.</p><div id="c-erk"></div></div>
+    <div class="card"><h2>How much colder would the sky have to be?</h2><p class="hint">Counterfactual: the whole sounding shifted down in temperature.</p><div id="c-cool"></div></div>
+    <div class="card"><h2>Closest approach over time</h2><p class="hint">Best proximity score so far, counterfactuals excluded. 1 means snow lies on the ground.</p><div id="c-prog"></div></div>
+    <div class="card"><h2>A free cold column, by width</h2><p class="hint">3-D-flow model: the column sinks and mixes away. Share of the 10 minutes' precipitation that landed frozen.</p><div id="c-gift"></div></div>
+    <div class="card"><div class="cardhead"><h2>What drives the result?</h2><select id="sens" aria-label="Hypothesis"></select></div><p class="hint">Total Sobol index from a surrogate fitted to stored experiments.</p><div id="c-sens"></div></div>
+  </div>
+  <div class="cols">
+    <form class="card controls" id="one"><h2>Single experiment</h2>
+      <label>Hypothesis<select id="e-fam"></select></label><p class="hint" id="e-hyp"></p><div id="e-par"></div>
+      <label>Model<select id="e-level"></select></label><button class="primary" id="e-run">Run experiment</button><div id="e-out" class="hint"></div></form>
+    <div class="card"><h2>Why experiments failed</h2><div id="c-codes"></div><h2>Attempts to break the numerical successes</h2><div id="c-chal"></div></div>
+  </div>
+  <div class="card"><h2>Experiment history</h2>
+    <div class="filters"><label>Hypothesis<select id="f-fam"><option value="">All</option></select></label>
+      <label>Outcome<select id="f-status"><option value="">All</option><option value="failed">Failed</option><option value="rejected">Rejected</option><option value="numerical_success">Numerical success</option><option value="counterfactual_success">Counterfactual success</option><option value="invalid">Invalid</option></select></label>
+      <label>Order<select id="f-sort"><option value="recent">Most recent</option><option value="closest">Closest to snow</option><option value="score">Highest score</option></select></label>
+      <button id="cmp" disabled>Compare selected</button></div>
+    <div class="scroll"><table id="hist"></table></div>
+    <div class="pager"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div></div>
+</section>
+
+<section id="v-climate" class="view" hidden>
+  <div class="tiles" id="ctiles"></div>
+  <div class="cols">
+    <div class="card"><h2>Historical timeline: closest approach to snow</h2><p class="hint">Cooling of the whole troposphere that the best sounding of each winter would still have needed. Zero would mean snow.</p><div id="k-year"></div></div>
+    <div class="card"><h2>Height where snow starts to melt</h2><p class="hint">Wet-bulb zero above ground by month: median, and the lowest 1% of soundings.</p><div id="k-month"></div></div>
+    <div class="card"><h2>Night minimum temperature</h2><p class="hint">Daily minimum by month at Mohanbari airport after quality control.</p><div id="k-tmin"></div></div>
+    <div class="card"><h2>Does the melting model work?</h2><p class="hint" id="k-valnote"></p><div id="k-val"></div></div>
+  </div>
+  <div class="card"><h2>Closest historical cases</h2><p class="hint">Radiosondes are the favourable reading. ERA5, an independent reanalysis, usually puts the same day further from snow, which suggests that part of these extremes is instrument error. Select a row to load it in the simulation.</p><div class="scroll"><table id="k-ana"></table></div></div>
+  <div class="card"><h2>Snow codes in the station reports</h2><p class="hint" id="k-codenote"></p><div class="scroll"><table id="k-codes"></table></div></div>
+</section>
+
+<section id="v-findings" class="view" hidden>
+  <div class="filters"><label>Document<select id="r-which"><option value="feasibility">Feasibility assessment</option><option value="progress">Research progress</option></select></label></div>
+  <article class="card doc" id="doc"></article>
+</section>
+
+<section id="v-system" class="view" hidden>
+  <div class="cols">
+    <form class="card controls" id="lim"><h2>Resource limits</h2><div id="lim-f"></div><button class="primary">Save limits</button></form>
+    <div class="card"><h2>This computer</h2><dl id="hw"></dl><h2>Export</h2><p class="hint">Writes all experiments as CSV and both reports to the exports folder.</p><button id="exp">Export results</button><div id="exp-out" class="hint"></div>
+      <h2>Reproducibility</h2><p class="hint">Re-runs random stored experiments and compares every number.</p><button id="aud">Run audit</button><div id="aud-out" class="hint"></div></div>
+  </div>
+  <div class="card"><h2>Research log</h2><div class="scroll tall"><table id="log"></table></div></div>
+</section>
+</main>
+<dialog id="dlg"><form method="dialog"><button aria-label="Close">Close</button></form><div id="dlg-b"></div></dialog>
+<div id="tip" hidden></div>
+</body>
+</html>
