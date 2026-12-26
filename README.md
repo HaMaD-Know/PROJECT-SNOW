@@ -3,7 +3,8 @@
 A local research simulator that asks one question: **can a device about 1 m wide trigger natural snowfall over a 50 x 50 m field at
 BCPL Township, Dibrugarh, Assam, for 5 to 10 minutes?**
 
-@ANSWER@
+<!-- answer:start -->
+<!-- answer:end -->
 
 This is a computer study only. It contains no weather-modification procedure, controls no equipment, and does not count hail or
 artificial snow as snowfall.

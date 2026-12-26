@@ -5,7 +5,7 @@ shown on the System page of the dashboard. Numbers from the campaign are in `res
 
 ## 1. Data and climatology
 
-- Read 27,907 radiosonde ascents from Dibrugarh; 15,981 pass quality control, 6,411 of them in the cold season and 5,840 credible.
+- Read 27,907 radiosonde ascents from Dibrugarh; 15,981 pass quality control, 6,411 of them in the cold season and 5,839 credible.
 - Cross-checked 5,504 ascents against simultaneous surface reports: median difference 0.0 K, 500 differ by more than 2.5 K and are excluded.
 - Listed every snow code among 198,402 weather observations. There are ten, and all contradict the temperatures of that day.
 - Moran, 27 December 2022: photographs of white ground near Dibrugarh show **hail**
@@ -28,6 +28,10 @@ shown on the System page of the dashboard. Numbers from the campaign are in `res
 | A stored experiment pointed to a sounding by rank only | Not reproducible after a data update | Data fingerprint in every experiment's identity |
 | A budget that cut a batch short changed how it was sampled | Not reproducible | Full batch is drawn, then cut |
 | A faulty sounding (9 December 2007: 11.0 degC at the ground, 1.9 degC at 200 m) ranked second closest to snow | In favour of snow and of the device | Reject profiles more than 2 K unstable; 63 removed |
+| Rain that melted fully and refroze in chilled air near the ground counted as snow in every model level | In favour of the device: "snow" from as little as 5% of the energy minimum | Only never-melted ice counts; ice pellets are reported separately |
+| Any fog below -3 degC turned into snow at once in the column model | In favour of the device | Needs falling ice; a separate study uses measured ice-nuclei concentrations |
+| The energy minimum was described as covering every route | Overstated the negative result | It covers snow falling from a cloud. The shallow route has its own study and figures |
+| A faulty surface reading (12 January 2004: 0.2 degC, 16.2 degC at the station 3 h later) | In favour of the device | Surface values more than 2.5 K below the station record are rejected; 1 removed |
 | Mass screening counted a frozen trace of 0.000000007 mm/h as snow | In favour | Same 0.1 mm/h limit as everywhere else |
 | A single 3-D experiment after Stop inherited the stop signal | Run failed | Manual runs ignore the loop's signal |
 | Stop waited for a full batch, over a minute | Slow to stop | Unfinished batch is dropped and repeated on resume |
@@ -41,6 +45,14 @@ shown on the System page of the dashboard. Numbers from the campaign are in `res
 **The faulty sounding of December 2007.** An early campaign found 18 natural scenarios that met the target. All used the same
 sounding, and the automatic challenge rejected all 18: ERA5 for the same hour gave no snow at all. That pattern led to the
 instrument fault listed above. Those records are kept in the published database, marked with their version; the final campaign was started again without the sounding.
+
+**Power below the theoretical minimum.** Five column-model runs made "snow" with 5-46% of the power the first law requires. A
+success below a lower bound means that one of the two is wrong. Both were incomplete. Part of that snow was refrozen rain. The rest formed in the
+chilled air itself, a route the minimum does not cover. After the corrections, no run succeeds below the minimum.
+
+**One megawatt in calm air.** The shallow route then gave 0.15 mm/h with a 1 MW device, at two resolutions, in the sounding of 12 January 2004. The
+sounding was faulty, and the result needed every fog droplet to freeze at -3 degC. With published concentrations of ice nuclei the ice falls short by a
+factor of about 60, or 6 with ten times as many nuclei, whatever the power.
 
 **The sounding of January 1983.** The first trial campaign found one natural scenario that met the target: the sounding of 11 January 1983 with 46 mm of steady snowfall aloft
 in 5.4 hours. It also passed the resolved-flow check at two resolutions. It then failed the independent tests:

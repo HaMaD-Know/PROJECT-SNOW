@@ -45,6 +45,18 @@ def _gifted(st: Store) -> str:
             "drifts off with the wind and is replaced by warm air.")
 
 
+def _winter(y: int) -> str:
+    return f"{int(y) - 1}/{int(y) % 100:02d}"
+
+
+def _gain(st: Store, dev: dict) -> float:
+    """Largest frozen fraction over the field minus that of the untreated surroundings in the same run."""
+    q = ",".join("?" * len(dev))
+    r = st.q(f"SELECT MAX(frozen - COALESCE(json_extract(metrics,'$.control_frozen'),0)) g FROM live WHERE family IN ({q}) "
+             "AND status NOT IN ('rejected','invalid')", tuple(dev)) if dev else []
+    return max(r[0]["g"] or 0.0, 0.0) if r else 0.0
+
+
 def _chilled(s: dict) -> str:
     """The shallow route: the least power, but the wrong microphysics."""
     pts = s["chill_points"]
@@ -55,11 +67,11 @@ def _chilled(s: dict) -> str:
     a = (f"Chilling only the lowest 5-100 m of air needs far less power than chilling the whole melting layer. In {len(pts)} resolved-flow "
          f"runs, {len(dev)} of them with a device of at most 1 MW, ")
     if low is None:
-        a += "the layer never became cold enough for fog to freeze. "
+        a += "the layer never became cold enough for fog to freeze even if it froze at -3 degC. "
     else:
         a += (f"the lowest power that made the air cold enough and wet enough was {low / 1e6:,.1f} MW, in calm air and **if every fog droplet "
-              "below -3 degC froze at once**. ")
-    a += (f"Real fog does not do that. With published concentrations of natural ice nuclei, taken up to ten times higher, at most {most:.2g} mm/h of ice "
+              "below -3 degC froze at once**. Real fog does not do that. ")
+    a += (f"With published concentrations of natural ice nuclei, taken up to ten times higher, at most {most:.2g} mm/h of ice "
           "reached the ground at any power (0.1 needed). ") if most is not None else ""
     return a + "Such ice would also come from machine-made fog, not from a cloud, so it would hardly be natural snowfall."
 
@@ -108,6 +120,7 @@ def feasibility(st: Store) -> str:
           "| Question | Result |", "|---|---|",
           f"| Device experiments run (all mechanisms) | {ndev:,} |",
           f"| Highest frozen fraction at the ground in any device experiment | {best:.2f} (0.50 needed) |",
+          f"| Largest gain of any device over its untreated surroundings | {_gain(st, dev):.3f} |",
           f"| Device experiments that met the target | {sum(f['counts'].get('numerical_success', 0) for f in dev.values())} |",
           f"| Natural scenarios that met the target numerically | {sum(s['successes'].values())} |",
           f"| ... of which survived the falsification tests | {s['successes']['survived']} |",
@@ -121,8 +134,8 @@ def feasibility(st: Store) -> str:
           f"| Shallow chilled layer: lowest power if every fog droplet froze | {_mw(s['chill_min_power_cap'])} |",
           f"| Shallow chilled layer: most ice with natural ice nuclei, any power | {_f(s['chill_max_snow_mm_h'], '.2g', 'n/a')} mm/h (0.1 needed) |\n",
           "## Could it ever snow there naturally?\n",
-          f"It did not in any winter examined. In the {len(x['winters'])} winters with enough soundings ({x['winters'][0]} to "
-          f"{x['winters'][-1]}, with gaps) the closest approach ranged from "
+          f"It did not in any winter examined. In the {len(x['winters'])} winters with enough soundings ({_winter(x['winters'][0])} to "
+          f"{_winter(x['winters'][-1])}, with gaps) the closest approach ranged from "
           f"{min(x['annual_min_K']):.1f} to {max(x['annual_min_K']):.1f} K of missing cooling. " + _rarity(x),
           "The only natural process able to chill the layer in place is melting of the snow itself. It needs several hours of "
           "record-class precipitation falling into the coldest soundings. The coldest soundings are dry; the wet days are mild. The two "
@@ -133,7 +146,8 @@ def feasibility(st: Store) -> str:
           "| A ~1 m device cannot make snowfall in chilled surface air | High | Few ice nuclei above -10 degC, uncertain by about ten times; the result has a "
           "larger margin than that. The 1 MW allowed here is itself hundreds of times what a TV-sized appliance handles |",
           "| No natural-energy trigger examined changes this | High | Each limit is set by conservation laws or observed profiles |",
-          f"| The melting model predicts rain versus snow | High | {v['all']['accuracy'] * 100:.1f}% correct on {v['all']['n']:,} observed cases |",
+          f"| The melting model predicts rain versus snow | High | {v['all']['accuracy'] * 100:.1f}% correct on {v['all']['n']:,} observed cases; "
+          f"{v['Srinagar']['accuracy'] * 100:.0f}% at the only Himalayan station, where it predicts snow too often |",
           f"| Natural snow at this site is absent from the record and very unlikely in any one winter | High | {len(x['winters'])} winters of "
           "soundings; rarer extremes may be unsampled |",
           "| Exact numbers (power, cooling) | Moderate | Sounding error about 1-2 K; simplified radiation and turbulence |\n",
@@ -188,6 +202,42 @@ def progress(st: Store) -> str:
     if a:
         L.append(f"- Reproducibility audit: {a['checked']} random experiments re-run, {a['identical']} identical to the last digit, {len(a['mismatched'])} differed.")
     return "\n".join(L) + "\n"
+
+
+def answer(st: Store) -> str:
+    """Short answer for the README, with every number taken from the stored results."""
+    s, c, v = analysis.summary(st, sensitivity=False), analysis.climate_cached(), analysis.validation_cached()
+    e, a0 = s["energy"], c["analogues"][0]
+    dev = [f for f in s["families"].values() if f["uses_device"] and not f["counterfactual"]]
+    hits = sum(f["counts"].get("numerical_success", 0) for f in dev)
+    low = s["chill_min_power_cap"]
+    chill = "" if low is None else (
+        f" Chilling only the lowest metres takes less, from about {low / 1e6:,.0f} MW, but fog at those temperatures does not freeze: natural ice nuclei "
+        f"allow at most {s['chill_max_snow_mm_h']:.2g} mm/h, and 0.1 is needed.")
+    return "\n".join([
+        f"**Answer from this study: {verdict(s, c)}.**\n",
+        f"- **The air is too warm through too great a depth.** Snow survives a fall of about 200-600 m through air above melting point. Over "
+        f"Dibrugarh that layer has never been thinner than {c['wbz_min']:,.0f} m in {c['credible']:,} credible winter soundings since 1945.",
+        f"- **The power is out of reach.** Keeping natural snow frozen down to the field for 5 minutes takes at least {e['min_W'] / 1e9:.1f} GW, about "
+        f"{e['ratio_min']:,.0f} times the very generous 1 MW allowed for the device here." + chill,
+        f"- **{'No device experiment succeeded' if not hits else 'Some device experiments met the numerical target'}**: {hits} of "
+        f"{sum(f['n'] for f in dev):,}. " + (
+            f"Of {sum(s['successes'].values())} natural scenarios that met the target in one model, {s['successes']['survived']} survived the independent "
+            "checks." if sum(s["successes"].values()) else "No natural scenario met the target either."),
+        f"- **Nature has not managed it either.** None of {c['weather_reports']:,} weather reports is a credible snow report. The closest sounding "
+        f"({a0['time'][:10]}) needed the whole sky {a0['cooling_needed']:.1f} K colder, or {a0['era5']['cooling_needed']:.0f} K according to ERA5.\n",
+        f"The melting model predicts rain or snow correctly in {v['all']['accuracy'] * 100:.0f}% of {v['all']['n']:,} observed cases at four other stations. "
+        "This is a simulation result, not proof that no unknown mechanism exists. See the [feasibility assessment](results/FEASIBILITY.md)."])
+
+
+def update_readme(st: Store, path: Path) -> bool:
+    """Refresh the generated block of the README, if it has one."""
+    a, b = "<!-- answer:start -->", "<!-- answer:end -->"
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    if a not in text or b not in text:
+        return False
+    path.write_text(text[:text.index(a) + len(a)] + "\n" + answer(st) + "\n" + text[text.index(b):], encoding="utf-8")
+    return True
 
 
 def write_all(st: Store, folder: Path) -> list[Path]:

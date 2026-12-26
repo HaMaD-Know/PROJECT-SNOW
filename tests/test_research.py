@@ -161,3 +161,14 @@ def test_chilled_layer_reports_the_right_obstacle():
     assert strong["status"] == "failed" and strong["code"] == "too_few_ice_nuclei"
     assert strong["metrics"]["cap_mm_h"] > 0.1 > 10 * strong["metrics"]["snow_mm_h"]
     assert evaluate.evaluate("chilled_layer", {**x, "power_w": 3e7})["status"] == "rejected"      # above the device limit
+
+
+def test_readme_answer_follows_the_database(tmp_path):
+    e = Engine(tmp_path / "r.sqlite", limits())
+    e.single("natural_baseline", {**MID["natural_baseline"], "env_rank": 2.0})
+    f = tmp_path / "README.md"
+    f.write_text("head\n<!-- answer:start -->@@<!-- answer:end -->\ntail", encoding="utf-8")
+    assert report.update_readme(e.store, f)
+    s = f.read_text(encoding="utf-8")
+    assert "@@" not in s and s.startswith("head") and s.endswith("tail") and "not yet settled" in s      # too few experiments to conclude
+    assert not report.update_readme(e.store, tmp_path / "missing.md")

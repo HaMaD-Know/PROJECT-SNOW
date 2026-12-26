@@ -11,7 +11,7 @@ so that a negative result is not an artefact. Exceptions are marked **against**.
 | L0 | Energy and moisture bounds from the first law | Minimum heat to remove, power, vapour supply | Everything that makes the task harder |
 | L1 | Steady fall of a snowflake size spectrum through a sounding | Screening; comparison with observed rain and snow | Air does not react to the snow |
 | L2 | Two coupled air columns (surroundings and field) in time | Melting feedback, device heat removal, radiation | Cold air cannot sink; that favours the device |
-| L3 | Resolved airflow in 2-D or 3-D with falling particles | Verification of the best L1 and L2 results | Small domain, flat ground, no full cloud life cycle |
+| L3 | Resolved airflow in 2-D or 3-D with falling particles; a finer version for a shallow chilled layer | Verification of the best L1 and L2 results; ice fog near the ground | Small domain, flat ground, no full cloud life cycle |
 
 All levels use the same particle physics, so a difference between levels comes from the airflow, not from tuning.
 
@@ -30,6 +30,9 @@ All levels use the same particle physics, so a difference between levels comes f
 | Snowflakes | Mass-size: Wilson and Ballard (1999); fall speed of unrimed aggregates: Locatelli and Hobbs (1974); melting: Mitra et al. (1990) | A 10 mm flake is 90% melted about 600 m below 0 degC, slightly slower than observed: favours snow |
 | Size spectrum | Gunn and Marshall (1958) | Varied through the density and heat-exchange factors |
 | Collisions and break-up in the melting layer | Ignored | Large flakes survive longer: favours snow |
+| What counts as snow | Only ice that has never been liquid. Rain that refreezes near a chilled surface is ice pellets and is reported separately | Meltwater is assumed to refreeze on the outside and melt first: favours snow |
+| Fog in chilled air (L2) | Collected by falling ice where there is any, otherwise it stays liquid | Counts as snow only in proportion to the snow in that ice |
+| Fog in chilled air (L3, shallow layer) | Ice nuclei after Meyers et al. (1992), varied from 0.1 to 10 times; crystals grow by vapour deposition and are never blown away | Overestimates nuclei above -7 degC: favours ice. A second figure assumes every droplet below -3 degC freezes at once; it is an upper limit, not a forecast |
 | Heat carried by the particles themselves | Ignored | About 12-15% of the melting cooling: **against**, small |
 | Longwave radiation | Four pseudo-bands fitted to the Prata (1996) formula on 40 Dibrugarh soundings; error 6-8 W/m2 on others | Small against the melting heat; not a validated radiation code |
 | Shortwave radiation | Solar geometry, bulk transmissivity, Kasten and Czeplak (1980) cloud factor | Runs start at 02 local time, the best case |
@@ -58,8 +61,9 @@ called counterfactual and always score zero.
 
 A cold-season sounding counts as credible only if it passes hydrostatic, lapse-rate and coverage checks, does not differ from
 the simultaneous surface report by more than 2.5 K, and is nowhere in its lowest 3 km more than 2 K colder (in potential
-temperature) than air beneath it, because such air would overturn within minutes. The rules are applied to every sounding,
-whatever it implies for snow. 5,840 of 6,411 pass. The BCPL Township position is taken from the mapped industrial area
+temperature) than air beneath it, because such air would overturn within minutes, and its surface value is not more than 2.5 K below the
+lowest credible daily minimum of the station (3.9 degC in 12,939 days). The rules are applied to every sounding,
+whatever it implies for snow. 5,839 of 6,411 pass. The BCPL Township position is taken from the mapped industrial area
 (27.3725 N, 94.8765 E, 101 m by SRTM); the exact field was not surveyed.
 
 ## 5. Validation
@@ -72,7 +76,8 @@ whatever it implies for snow. 5,840 of 6,411 pass. The BCPL Township position is
 | ... only cases near the rain/snow boundary | 85.9% correct |
 | ... simple rule "wet bulb below 1 degC", for comparison | 93.8% correct. The detailed model is only slightly better on phase alone |
 | Straka et al. (1993) density current, front position after 900 s (reference about 15.5 km) | 14.70, 14.95 and 15.08 km at 200, 100 and 50 m grid spacing: converging, about 3% short |
-| L2 with halved grid spacing | Frozen fraction 0.159, 0.144, 0.137 at 100, 50, 25 m |
+| L2 with halved grid spacing (3 degC at the ground, 2 mm/h, 2 h) | Frozen fraction 0.671, 0.675, 0.679 at 100, 50, 25 m |
+| Energy minimum (L0) against L2 | L2 never made snow with less power than the first-law minimum (270 runs up to 100% of it); it did from about three times the minimum |
 | L3 when the air is cold enough | It snows, as it should; four observed Buffalo cases correct |
 | L3 with warm air | Rain |
 | Fast screening code against the reference code | Mean difference 0.002, largest 0.026 in frozen fraction |
@@ -93,7 +98,7 @@ whatever it implies for snow. 5,840 of 6,411 pass. The BCPL Township position is
 Atlas et al. 1973, Rev. Geophys. 11, 1. Beard and Pruppacher 1971, J. Atmos. Sci. 28, 1455. Durre et al. 2006, J. Climate 19, 53.
 Gunn and Marshall 1958, J. Meteor. 15, 452. Hall and Pruppacher 1976, J. Atmos. Sci. 33, 1995. Hersbach et al. 2020, QJRMS 146, 1999.
 Kain et al. 2000, Wea. Forecasting 15, 700. Kasten and Czeplak 1980, Solar Energy 24, 177. Lipps and Hemler 1982, J. Atmos. Sci. 39,
-2192. Locatelli and Hobbs 1974, J. Geophys. Res. 79, 2185. Mitra et al. 1990, J. Atmos. Sci. 47, 584. Murphy and Koop 2005, QJRMS
+2192. Locatelli and Hobbs 1974, J. Geophys. Res. 79, 2185. Meyers et al. 1992, J. Appl. Meteor. 31, 708. Mitra et al. 1990, J. Atmos. Sci. 47, 584. Murphy and Koop 2005, QJRMS
 131, 1539. Prata 1996, QJRMS 122, 1127. Rauber et al. 2019, J. Appl. Meteor. Climatol. 58, 2117 (wintertime orographic cloud seeding
 review). Straka et al. 1993, Int. J. Numer. Methods Fluids 17, 1. Wexler et al. 1954, Bull. Amer. Meteor. Soc. 35, 48. Wilson and
 Ballard 1999, QJRMS 125, 1607.

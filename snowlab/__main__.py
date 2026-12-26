@@ -35,6 +35,7 @@ def main(argv=None):
     p = sub.add_parser("report", help="write FEASIBILITY.md and RESEARCH_PROGRESS.md")
     p.add_argument("--out", type=Path, default=Path("results"))
     p.add_argument("--db", type=Path)
+    p.add_argument("--readme", action="store_true", help="also refresh the short answer in README.md")
     p = sub.add_parser("screen", help="mass level-1 screening (thousands to millions of scenarios)")
     p.add_argument("n", type=int)
     p.add_argument("--cooling", type=float, default=0.0, help="also draw a uniform cooling of 0..X K (counterfactual)")
@@ -101,8 +102,11 @@ def main(argv=None):
     elif a.cmd == "report":
         from .research import report
         from .research.store import Store
-        for f in report.write_all(Store(a.db or DEFAULT_DB), a.out):
+        st = Store(a.db or DEFAULT_DB)
+        for f in report.write_all(st, a.out):
             print("wrote", f)
+        if a.readme and report.update_readme(st, Path("README.md")):
+            print("updated README.md")
     elif a.cmd == "screen":
         from .physics.batch import screen
         t = time.time()

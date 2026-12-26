@@ -1,9 +1,12 @@
 """Dashboard server: endpoints, long tasks, local-only access."""
 import http.client
 import json
+import shutil
+import subprocess
 import threading
 import time
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -89,3 +92,23 @@ def test_research_controls(server):
     while call(server, "GET", "/api/status")[1]["engine"]["running"] and time.time() - t < 30:
         time.sleep(0.1)
     assert call(server, "GET", "/api/status")[1]["engine"]["running"] is False
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed; only needed for this check")
+@pytest.mark.parametrize("name", ["app.js", "charts.js", "scene3d.js"])
+def test_page_scripts_parse(name, tmp_path):
+    from snowlab.server import app
+    f = tmp_path / (name[:-3] + ".mjs")
+    f.write_text((Path(app.__file__).parent / "web" / name).read_text(encoding="utf-8"), encoding="utf-8")
+    r = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+
+
+def test_history_marks_records_of_earlier_model_versions(tmp_path):
+    a = srv.App(tmp_path / "h.sqlite")
+    x = {"env_rank": 3.0, "rate_mm_h": 1.0, "cap_fac": 1.0, "dens": 1.0}
+    old, new = (a.engine.single("natural_baseline", {**x, "env_rank": r})["id"] for r in (3.0, 4.0))
+    a.engine.store._c.execute("UPDATE experiments SET model_version='0-old' WHERE id=?", (old,))
+    assert [r["id"] for r in a.experiments({})["rows"]] == [new] and a.experiments({})["total"] == 1
+    both = a.experiments({"older": "1"})["rows"]
+    assert {r["id"]: r["older"] for r in both} == {old: 1, new: 0}

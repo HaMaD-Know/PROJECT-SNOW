@@ -63,3 +63,4 @@ dialog{background:var(--s1);color:var(--ink);border:1px solid var(--grid);border
 @media(max-width:1250px){.simgrid{grid-template-columns:260px minmax(0,1fr)}.side{grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}}
 @media(max-width:800px){.simgrid{grid-template-columns:minmax(0,1fr)}.stage{order:-1}main{padding:12px 16px 40px}header,.notice{padding-inline:16px}.tr{display:none}#gl{min-height:340px;height:52vh}header{position:static}.bl{bottom:52px}}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
+.nw{white-space:nowrap}

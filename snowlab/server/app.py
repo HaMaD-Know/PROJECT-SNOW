@@ -30,6 +30,7 @@ from ..research.engine import Engine
 from ..research.evaluate import environments
 from ..research.falsify import era5_profile, falsify
 from ..research.hypotheses import FAMILIES
+from ..research.store import MODEL_VERSION
 from ..resources import detect
 from ..thermo import esat_liq_a, wet_bulb_a
 
@@ -151,7 +152,8 @@ class App:
                 "bl_top": _mixed_layer(z, T, p, qv)}
 
     def experiments(self, q) -> dict:
-        w, a = ["1=1"], []
+        # Records of earlier model versions are kept and can be read, but never mixed in silently.
+        w, a = ["1=1" if q.get("older") == "1" else f"model_version='{MODEL_VERSION}'"], []
         for k in ("family", "status"):
             if q.get(k):
                 w.append(f"{k}=?")
@@ -164,7 +166,7 @@ class App:
         where = " AND ".join(w)
         st = self.engine.store
         rows = st.q(f"SELECT id,family,level,strategy,status,counterfactual,score,proximity,frozen,code,reason,env_time,params,verdict,"
-                    f"falsification IS NOT NULL challenged FROM experiments WHERE {where} ORDER BY {order} LIMIT ? OFFSET ?", (*a, lim, off))
+                    f"falsification IS NOT NULL challenged, model_version!='{MODEL_VERSION}' older FROM experiments WHERE {where} ORDER BY {order} LIMIT ? OFFSET ?", (*a, lim, off))
         for r in rows:
             r["params"] = json.loads(r["params"])
         return {"rows": rows, "total": st.one(f"SELECT COUNT(*) FROM experiments WHERE {where}", tuple(a))}
