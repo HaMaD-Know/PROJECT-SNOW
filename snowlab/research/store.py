@@ -10,9 +10,25 @@ import time
 from pathlib import Path
 
 from .. import __version__
+from ..config import PROCESSED
 from ..constants import fingerprint
 
-MODEL_VERSION = "1"     # bump when physics changes: results of different versions never mix
+PHYSICS_VERSION = "1"     # bump when the physics changes
+
+
+RANKING_DATA = ("dibrugarh_cold_profiles", "dibrugarh_summary", "dibrugarh_analogues", "dibrugarh_crosscheck")
+
+
+def _data_fingerprint() -> str:
+    """Experiments refer to soundings by rank, so the ranked data are part of an experiment's identity."""
+    h = hashlib.sha256()
+    for n in RANKING_DATA:
+        h.update((PROCESSED / f"{n}.npz").read_bytes())
+    return h.hexdigest()[:8]
+
+
+# Results from different physics or data are all kept, but never mixed: queries use the ``live`` view.
+MODEL_VERSION = f"{PHYSICS_VERSION}-{_data_fingerprint()}"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs(
@@ -49,6 +65,7 @@ class Store:
         self._c.execute("PRAGMA journal_mode=WAL")
         self._c.execute("PRAGMA synchronous=NORMAL")
         self._c.executescript(SCHEMA)
+        self._c.execute(f"CREATE TEMP VIEW live AS SELECT * FROM experiments WHERE model_version='{MODEL_VERSION}'")
         self._c.commit()
 
     def close(self):
@@ -137,9 +154,13 @@ class Store:
         return [json.loads(r["params"]) for r in rows], [r["proximity"] for r in rows]
 
     def counts(self) -> dict:
-        out = {r["status"]: r["n"] for r in self.q("SELECT status, COUNT(*) n FROM experiments GROUP BY status")}
+        out = {r["status"]: r["n"] for r in self.q("SELECT status, COUNT(*) n FROM live GROUP BY status")}
         out["total"] = sum(out.values())
         return out
+
+    def older(self) -> int:
+        """Records made with other physics or data versions."""
+        return self.one("SELECT COUNT(*) FROM experiments WHERE model_version!=?", (MODEL_VERSION,))
 
     def size_mb(self) -> float:
         return sum(p.stat().st_size for p in self.path.parent.glob(self.path.name + "*")) / 2 ** 20

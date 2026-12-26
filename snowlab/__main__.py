@@ -35,6 +35,7 @@ def main(argv=None):
     p.add_argument("n", type=int)
     p.add_argument("--cooling", type=float, default=0.0, help="also draw a uniform cooling of 0..X K (counterfactual)")
     p.add_argument("--gpu", action="store_true")
+    p.add_argument("--seed", type=int, default=0)
     sub.add_parser("validate", help="re-run the comparison with observed snow and rain")
     p = sub.add_parser("audit", help="re-run random stored experiments and compare them")
     p.add_argument("-n", type=int, default=20)
@@ -89,7 +90,7 @@ def main(argv=None):
     elif a.cmd == "screen":
         from .physics.batch import screen
         t = time.time()
-        r = screen(a.n, use_gpu=a.gpu, dT_max=a.cooling)
+        r = screen(a.n, seed=a.seed, use_gpu=a.gpu, dT_max=a.cooling)
         print(json.dumps({**r, "seconds": round(time.time() - t, 1)}, indent=2))
     elif a.cmd == "validate":
         from .research import analysis

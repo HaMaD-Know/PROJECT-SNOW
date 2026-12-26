@@ -186,7 +186,7 @@ def rank_analogues(snd: Soundings, workers: int = 4) -> dict:
     """Uniform cooling each cold-season sounding would need for half the snow to land frozen."""
     def one(i):
         pr = snd.profile(i)
-        return pt.cooling_needed(pr, 0.5, 2.0, dz=25.0, nbins=10)
+        return pt.cooling_needed(pr, 0.5, 2.0)
     one(0)
     with ThreadPoolExecutor(workers) as ex:
         dT = np.array(list(ex.map(one, range(len(snd)))), "f4")
@@ -293,7 +293,7 @@ def report() -> dict:
         with np.load(p) as f:
             for i, t in enumerate(f["time"]):
                 pr = {"z": f["z"].astype(float), **{k: f[k][i].astype(float) for k in ("T", "q", "p", "u", "v")}}
-                era[str(t)] = {"cooling_needed": float(pt.cooling_needed(pr, 0.5, 2.0, dz=25.0, nbins=10)),
+                era[str(t)] = {"cooling_needed": float(pt.cooling_needed(pr, 0.5, 2.0)),
                                "wbz": pt.wet_bulb_zero(pr["z"], pr["T"], pr["q"], pr["p"]),
                                "t_sfc": float(pr["T"][0] - T0), "precip_mm_h": float(f["precip"][i]) * 3600,
                                "snow_mm_h": max(float(f["snow"][i]) * 3600, 0.0)}

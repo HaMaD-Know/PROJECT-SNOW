@@ -58,7 +58,7 @@ function setVar(v) { $('xvar').value = v; if (view) view.var = v; xkey(); sectio
 let lt = 0; function tick(now) {
   requestAnimationFrame(tick); const dt = Math.min((now - lt) / 1000, .1); lt = now; if (state.tab !== 'sim' || document.hidden || !scene) return;
   if (playing) { const step = scene.t[1] - scene.t[0]; frame += dt * $('speed').value / step; if (frame >= scene.t.length - .02) frame = 0; $('t').value = frame; }
-  if (view) { view.seek(frame); view.draw(); } section(); const s = scene.t[Math.floor(frame)] + (frame % 1) * (scene.t[1] - scene.t[0]); $('tlab').textContent = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  if (view) { view.seek(frame); view.draw(); $('dense').hidden = !view.close; } section(); const s = scene.t[Math.floor(frame)] + (frame % 1) * (scene.t[1] - scene.t[0]); $('tlab').textContent = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 }
 
 // ---- research tab ---------------------------------------------------------
@@ -149,7 +149,7 @@ guard(async () => {
   $('exp').addEventListener('click', guard(async e => { const r = await busy(e.target, 'Exporting\u2026', () => job('/api/export', {})); $('exp-out').replaceChildren(`${num(r.rows, 0)} rows saved in ${r.folder}. `, ...[r.csv, ...r.reports].flatMap(f => [el('a', {href: '/exports/' + f.replaceAll('\\', '/'), style: 'color:#7db8f5'}, f.split(/[\\/]/).pop()), ' '])); }));
   $('aud').addEventListener('click', guard(async e => { const r = await busy(e.target, 'Re-running\u2026', () => job('/api/audit', {n: 12})); $('aud-out').textContent = `${r.checked} experiments re-run, ${r.mismatched.length} differed.`; }));
   $('toggles').replaceChildren(...LAYERS.map(([k, n]) => { const c = el('input', {type: 'checkbox'}); c.checked = true; c.addEventListener('change', () => view?.toggle(k, c.checked)); return el('label', {}, c, n); }));
-  const sw = (c, n, l) => { const i = el('i', {class: l ? 'l' : ''}); i.style.background = c; return el('div', {class: 'swatch'}, i, n); }; $('key').replaceChildren(sw('#f7faff', 'Snow'), sw('#96c2f6', 'Melting'), sw('#338ced', 'Rain'), sw('#fbb315', 'Target field', 1));
+  const sw = (c, n, l) => { const i = el('i', {class: l ? 'l' : ''}); i.style.background = c; return el('div', {class: 'swatch'}, i, n); }; $('key').replaceChildren(sw('#f7faff', 'Snow'), sw('#96c2f6', 'Melting'), sw('#338ced', 'Rain'), sw('#fbb315', 'Target field', 1), el('p', {id: 'dense', hidden: ''}, 'Close view draws extra drops with the simulated snow and rain mix.'));
   document.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => view?.pose(b.dataset.cam)));
   try { view = new View($('gl')); view.terrain(await api('/api/terrain')); } catch (e) { console.warn(e); $('gl').querySelectorAll('.overlay').forEach(o => { o.hidden = true; }); toast('3-D view unavailable: this browser has no WebGL. The cross-section still works.'); }
   new ResizeObserver(() => section(true)).observe($('xs')); poll(); requestAnimationFrame(tick); await sim();

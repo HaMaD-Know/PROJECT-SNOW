@@ -122,7 +122,7 @@ class Engine:
     def propose(self, seed: int, iteration: int, n: int, families: list[str] | None = None) -> list[dict]:
         rng = np.random.default_rng([seed, iteration])
         keys = families or list(FAMILIES)
-        counts = {r["family"]: r["n"] for r in self.store.q("SELECT family, COUNT(*) n FROM experiments GROUP BY family")}
+        counts = {r["family"]: r["n"] for r in self.store.q("SELECT family, COUNT(*) n FROM live GROUP BY family")}
         young = [k for k in keys if counts.get(k, 0) < WARMUP and FAMILIES[k].level < 3]
         if young:
             key = young[0]
@@ -169,7 +169,7 @@ class Engine:
         for r in self.store.q(
                 "SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY family ORDER BY "
                 "CASE WHEN status IN ('numerical_success','counterfactual_success') THEN 1 ELSE 0 END DESC, "
-                "proximity DESC, id) rn FROM experiments WHERE level<3 AND verdict IS NULL AND status NOT IN "
+                "proximity DESC, id) rn FROM live WHERE level<3 AND verdict IS NULL AND status NOT IN "
                 "('rejected','invalid') AND proximity>0.3) WHERE rn=1"):
             p = json.loads(r["params"])
             for refine in (1.0, 2.0):
@@ -219,7 +219,7 @@ class Engine:
     def _falsify_new(self, pool, limit: int = 8):
         """Try to break every apparent success that has not been challenged yet."""
         rows = [self.row(r) for r in self.store.q(
-            "SELECT * FROM experiments WHERE status='numerical_success' AND falsification IS NULL AND level<3 "
+            "SELECT * FROM live WHERE status='numerical_success' AND falsification IS NULL AND level<3 "
             "ORDER BY id LIMIT ?", (limit,))]
         for r, f in zip(rows, pool.map(lambda r: falsify(r["family"], r["params"], r["metrics"]), rows)):
             self.store.set_falsification(r["id"], f)
@@ -258,7 +258,8 @@ class Engine:
                     n = min(lim.batch_size, budget - done) if budget else lim.batch_size
                     jobs = self._promote() if it % PROMOTE_EVERY == 0 else []
                     verifying = bool(jobs)
-                    jobs = jobs or self.propose(seed, it, n, families)
+                    # Propose a full batch, then cut: a budget must not change what is sampled, only how much.
+                    jobs = jobs or self.propose(seed, it, lim.batch_size, families)[:n]
                     self.status["current"] = (f"verifying {len(jobs) // 2} best results in 3-D flow" if verifying else
                                               f"{FAMILIES[jobs[0]['family']].title} ({jobs[0]['strategy']})" if jobs else "")
                     rows = self._run(jobs, pool, it)
@@ -287,8 +288,7 @@ class Engine:
     def audit(self, n: int = 12, seed: int = 0) -> dict:
         """Re-run randomly chosen stored experiments and compare every metric bit by bit."""
         rng = np.random.default_rng(seed)
-        ids = [r["id"] for r in self.store.q("SELECT id FROM experiments WHERE level IN (1,2) AND status NOT IN ('rejected','invalid')"
-                                             " AND model_version=(SELECT MAX(model_version) FROM experiments)")]
+        ids = [r["id"] for r in self.store.q("SELECT id FROM live WHERE level IN (1,2) AND status NOT IN ('rejected','invalid')")]
         bad = []
         pick = rng.choice(ids, min(n, len(ids)), replace=False) if ids else []
         for i in pick:

@@ -35,7 +35,7 @@ def _gifted(st: Store) -> str:
     """What the resolved-flow model says about a narrow cold column that costs nothing."""
     import json
     rows = [(json.loads(r["params"])["width_m"], r["frozen"] or 0.0) for r in st.q(
-        "SELECT params,frozen FROM experiments WHERE family='gifted_column' AND level=3 AND status NOT IN ('rejected','invalid')")]
+        "SELECT params,frozen FROM live WHERE family='gifted_column' AND level=3 AND status NOT IN ('rejected','invalid')")]
     near = [f for w, f in rows if w <= 100]
     if not near:
         return "No resolved-flow run of a free cold column has been made yet."
@@ -130,6 +130,8 @@ def progress(st: Store) -> str:
     names = {"failed": "Failed", "rejected": "Rejected by the physics gate", "invalid": "Invalid (numerics)",
              "numerical_success": "Numerical success (before challenge)", "counterfactual_success": "Counterfactual success (never counts)"}
     L += [f"| {n} | {s['counts'].get(k, 0):,} |" for k, n in names.items()] + [f"| **All** | **{s['counts']['total']:,}** |\n"]
+    if s["older"]:
+        L.append(f"A further {s['older']:,} records from earlier physics or data versions are kept in the database but not mixed in.\n")
     L += ["## Results by hypothesis\n",
           "| Hypothesis | Runs | Met target | Best frozen fraction | Best in 3-D flow | Closest sounding |", "|---|---|---|---|---|---|"]
     for k, f in s["families"].items():

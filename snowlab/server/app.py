@@ -97,7 +97,7 @@ class App:
     def status(self) -> dict:
         e = self.engine
         return {"engine": {**e.status, "running": e.running}, "counts": e.store.counts(), "limits": asdict(e.limits),
-                "db_mb": round(e.store.size_mb(), 2), "run": e.store.last_run(), "version": __version__}
+                "db_mb": round(e.store.size_mb(), 2), "older": e.store.older(), "run": e.store.last_run(), "version": __version__}
 
     def meta(self) -> dict:
         return {"site": asdict(SITE), "target": asdict(TARGET), "hardware": self._hw, "version": __version__,
@@ -106,7 +106,7 @@ class App:
                               "params": [asdict(p) for p in f.params]} for f in FAMILIES.values()]}
 
     def summary(self) -> dict:
-        n = self.engine.store.one("SELECT MAX(id) FROM experiments") or 0
+        n = self.engine.store.one("SELECT MAX(id) FROM live") or 0
         with self._sl:
             c = self._summary
             if c and (c[1] == n or time.time() - c[0] < 15):

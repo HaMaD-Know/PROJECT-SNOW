@@ -56,9 +56,9 @@ def threshold(x: np.ndarray, hit: np.ndarray, rising: bool = True) -> float | No
 def summary(st: Store, sensitivity: bool = True) -> dict:
     fams = {}
     for k, f in FAMILIES.items():
-        rows = st.q("SELECT level,status,COUNT(*) n,MAX(frozen) frozen,MAX(proximity) prox FROM experiments WHERE family=? "
+        rows = st.q("SELECT level,status,COUNT(*) n,MAX(frozen) frozen,MAX(proximity) prox FROM live WHERE family=? "
                     "GROUP BY level,status", (k,))
-        best = st.q("SELECT id,params,frozen,proximity,status,reason,verdict,env_time,level FROM experiments WHERE family=? AND "
+        best = st.q("SELECT id,params,frozen,proximity,status,reason,verdict,env_time,level FROM live WHERE family=? AND "
                     "level=? ORDER BY proximity DESC, id LIMIT 1", (k, f.level))
         c = {}
         for r in rows:
@@ -69,7 +69,7 @@ def summary(st: Store, sensitivity: bool = True) -> dict:
                    "best_frozen": max((r["frozen"] or 0 for r in rows if r["level"] == f.level), default=None),
                    "best_frozen_l3": max((r["frozen"] or 0 for r in rows if r["level"] == 3), default=None),
                    "best": {**best[0], "params": json.loads(best[0]["params"])} if best else None}
-    succ = st.q("SELECT id,family,env_time,frozen,verdict,falsification FROM experiments WHERE status='numerical_success' "
+    succ = st.q("SELECT id,family,env_time,frozen,verdict,falsification FROM live WHERE status='numerical_success' "
                 "AND level<3 ORDER BY id")
     fals, reasons = {"falsified": 0, "undecided": 0, "survived": 0, "pending": 0}, {}
     for r in succ:
@@ -79,12 +79,12 @@ def summary(st: Store, sensitivity: bool = True) -> dict:
         for t, v in (f or {}).get("tests", {}).items():
             a = reasons.setdefault(t, {"passed": 0, "failed": 0, "unknown": 0})
             a["unknown" if v["passed"] is None else "passed" if v["passed"] else "failed"] += 1
-    codes = st.q("SELECT code,COUNT(*) n FROM experiments WHERE status='failed' GROUP BY code ORDER BY n DESC")
-    verdicts = st.q("SELECT family,verdict,COUNT(*) n FROM experiments WHERE verdict IS NOT NULL GROUP BY family,verdict")
+    codes = st.q("SELECT code,COUNT(*) n FROM live WHERE status='failed' GROUP BY code ORDER BY n DESC")
+    verdicts = st.q("SELECT family,verdict,COUNT(*) n FROM live WHERE verdict IS NOT NULL GROUP BY family,verdict")
 
     def pts(fam, name, level):
         out = []
-        for r in st.q("SELECT id,params,frozen,status FROM experiments WHERE family=? AND level=? AND status NOT IN "
+        for r in st.q("SELECT id,params,frozen,status FROM live WHERE family=? AND level=? AND status NOT IN "
                       "('rejected','invalid') ORDER BY id DESC LIMIT 1500", (fam, level)):
             out.append([json.loads(r["params"])[name], r["frozen"] or 0.0, r["id"], int(r["status"] == "counterfactual_success")])
         return out
@@ -92,7 +92,7 @@ def summary(st: Store, sensitivity: bool = True) -> dict:
     pw2, pw3 = pts("required_power", "power_w", 2), pts("required_power", "power_w", 3)
     dev = pts("direct_cooling", "power_w", 2)
     gift = pts("gifted_column", "width_m", 3)
-    prog = st.q("SELECT id, created, proximity, counterfactual FROM experiments WHERE status!='rejected' ORDER BY id")
+    prog = st.q("SELECT id, created, proximity, counterfactual FROM live WHERE status!='rejected' ORDER BY id")
     step = max(1, len(prog) // 300)
     best = 0.0
     line = []
@@ -115,4 +115,4 @@ def summary(st: Store, sensitivity: bool = True) -> dict:
             "min_power_success_l2": threshold([p[0] for p in pw2], [p[3] for p in pw2]),
             "min_power_success_l3": threshold([p[0] for p in pw3], [p[3] for p in pw3]),
             "max_device_frozen": max((p[1] for p in dev), default=None), "sensitivity": sens,
-            "audit": st.kv_get("audit"), "energy": energy_table(), "model_version": MODEL_VERSION}
+            "audit": st.kv_get("audit"), "energy": energy_table(), "model_version": MODEL_VERSION, "older": st.older()}

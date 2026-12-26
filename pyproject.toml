@@ -1,0 +1,21 @@
+[project]
+name = "snowlab"
+version = "1.0.0"
+description = "Project Snow: computational research on natural snowfall at Dibrugarh, Assam. Simulation only."
+requires-python = ">=3.11"
+dependencies = ["numpy>=2.0", "scipy>=1.14", "numba>=0.61", "numcodecs>=0.13"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+gpu = ["cupy-cuda12x>=13"]
+
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["snowlab", "snowlab.data", "snowlab.physics", "snowlab.research", "snowlab.server"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
