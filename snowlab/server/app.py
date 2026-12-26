@@ -217,7 +217,7 @@ class App:
                                "x16": base64.b64encode(np.clip(f["px"] / r["Lx"] * 65535, 0, 65535).astype("<u2").tobytes()).decode(),
                                "f": pack(f["pf"], 0, 1)["data"]} for f in F],
                 "result": {k: r[k] for k in ("frozen_fraction", "snow_mm_h", "snow_seconds", "coverage", "w_min", "w_max",
-                                             "minutes_simulated", "complete", "frozen_fraction_outside", "minute_ice_kg", "minute_liq_kg")},
+                                             "minutes_simulated", "complete", "frozen_fraction_outside", "minute_snow_kg", "minute_other_kg", "refrozen_fraction")},
                 "budget": bud, "wind_speed": np.hypot(pr["u"], pr["v"])[pr["z"] <= 8000]}
 
     # -- POST -----------------------------------------------------------------

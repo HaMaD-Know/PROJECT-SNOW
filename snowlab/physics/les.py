@@ -24,7 +24,7 @@ from numba import njit
 from ..constants import CPD, EPS, G, KARMAN, LF0, LS0, LV0, P00, RD, T0
 from ..thermo import qsat
 from . import particles as pt
-from .particles import SNOW, rates, step
+from .particles import SNOW, core, rates, step
 
 _o = dict(cache=True, nogil=True)
 
@@ -244,7 +244,7 @@ def _correct(u, v, w, pi, dx, dy, dz):
 
 
 @njit(**_o)
-def particle_update(x, y, zz, mi, ml, num, n, u, v, w, th, qv, load, exner, p, rho, dx, dy, dz, dt,
+def particle_update(x, y, zz, mi, ml, num, mc, n, u, v, w, th, qv, load, exner, p, rho, dx, dy, dz, dt,
                     cap_fac, dens, land, nland):
     """Move, melt and couple super-particles.  Returns (live count, landed count, heat J, vapour kg)."""
     nx, ny, nz = th.shape
@@ -259,6 +259,7 @@ def particle_update(x, y, zz, mi, ml, num, n, u, v, w, th, qv, load, exner, p, r
         k = min(int(zz[q] / dz), nz - 1)
         T = th[i, j, k] * exner[k]
         a1, b1, dm, dl, di, vf = step(mi[q], ml[q], SNOW, T, qv[i, j, k], p[k], dt, cap_fac, dens)
+        c1 = core(mc[q], a1, di)
         s = num[q] / (rho[k] * vol)
         dH = LF0 * dm - LV0 * dl - LS0 * di
         th[i, j, k] -= s * dH / (CPD * exner[k])
@@ -283,13 +284,14 @@ def particle_update(x, y, zz, mi, ml, num, n, u, v, w, th, qv, load, exner, p, r
         if zn <= 0.0:
             if nland < land.shape[0]:
                 land[nland, 0], land[nland, 1] = xn, yn
-                land[nland, 2], land[nland, 3] = a1 * num[q], b1 * num[q]
+                land[nland, 2], land[nland, 3] = c1 * num[q], (a1 - c1 + b1) * num[q]
+                land[nland, 4] = (a1 - c1) * num[q]
             nland += 1
             continue
         if zn >= nz * dz:
             zn = nz * dz - 1e-3
         load[i, j, k] += s * (a1 + b1)
-        x[a], y[a], zz[a], mi[a], ml[a], num[a] = xn, yn, zn, a1, b1, num[q]
+        x[a], y[a], zz[a], mi[a], ml[a], num[a], mc[a] = xn, yn, zn, a1, b1, num[q], c1
         a += 1
     return a, nland, heat, vap
 
@@ -361,8 +363,8 @@ class Anelastic:
         self.rx = np.where(edge < b, np.sin(0.5 * np.pi * (1 - edge / b)) ** 2, 0.0) * speed / (0.06 * nx * dx) if open_x else np.zeros(nx)
         H = nz * dz
         self.rz = np.where(self.zc > (1 - sponge) * H, np.sin(0.5 * np.pi * (self.zc / H - 1 + sponge) / max(sponge, 1e-9)) ** 2 / 60.0, 0.0) if sponge > 0 else np.zeros(nz)
-        self.parts = [np.empty(0) for _ in range(6)]
-        self.land = np.empty((0, 4))
+        self.parts = [np.empty(0) for _ in range(7)]
+        self.land = np.empty((0, 5))
         self.land_time = np.empty(0)
         self.heat_part = 0.0
         self.sink = None
@@ -442,8 +444,10 @@ class Anelastic:
         self.time += dt
 
     # -- hydrometeors ---------------------------------------------------------
-    def add_particles(self, x, y, z, mi, ml, num):
-        new = [np.concatenate([o, np.asarray(a, float)]) for o, a in zip(self.parts, (x, y, z, mi, ml, num))]
+    def add_particles(self, x, y, z, mi, ml, num, mc=None):
+        """mc: never-melted part of the ice (default: all of it)."""
+        new = [np.concatenate([o, np.asarray(a, float)])
+               for o, a in zip(self.parts, (x, y, z, mi, ml, num, mi if mc is None else mc))]
         self.parts = new
 
     def _particles(self, dt):
@@ -453,9 +457,9 @@ class Anelastic:
         if n == 0:
             self.load[:] = 0.0
             return
-        land = np.empty((n, 4))
-        x, y, z, mi, ml, num = self.parts
-        a, nl, heat, _ = particle_update(x, y, z, mi, ml, num, n, self.u, self.v, self.w, self.th, self.qv, self.load,
+        land = np.empty((n, 5))                  # x, y, snow, everything else, of which refrozen (kg)
+        x, y, z, mi, ml, num, mc = self.parts
+        a, nl, heat, _ = particle_update(x, y, z, mi, ml, num, mc, n, self.u, self.v, self.w, self.th, self.qv, self.load,
                                          self.exner, self.p, self.rho, self.dx, self.dy, self.dz, dt, 1.0, 1.0, land, 0)
         self.parts = [q[:a] for q in self.parts]
         self.heat_part += heat

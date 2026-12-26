@@ -54,6 +54,7 @@ class Family:
     uses_device: bool = True
     weight: float = 1.0
     limits: str = ""
+    batch: int = 4              # experiments per iteration, level-3 families only
 
     def decode(self, x) -> dict:
         return {p.name: p.decode(v) for p, v in zip(self.params, x)}
@@ -106,6 +107,19 @@ FAMILIES: dict[str, Family] = {f.key: f for f in [
            "Clear-sky net longwave loss is about 60-100 W/m2; clouds that could snow reduce it.",
            2, (ENV, RATE, Param("flux_w_m2", 5, 100, True, "extra net loss over the entire field"),
                Param("hours", 1, 8, False, ""), Param("device_top_m", 50, 300, True, "")), weight=0.6),
+    Family("chilled_layer", "Ice fog in a shallow chilled layer",
+           "The device chills only the lowest metres over the field until air moisture freezes there and settles.",
+           "Resolved flow of the chilled air; ice nuclei after Meyers et al. (1992); growth by vapour deposition. "
+           "Borderline by definition: the ice would form in machine-made fog, not in a natural cloud.",
+           3, (ENV, Param("power_w", 1e3, _P, True, "up to 1 MW, far above any TV-sized appliance"),
+               Param("depth_m", 5, 100, True, "depth of the chilled layer"),
+               Param("inp_fac", 0.1, 10, True, "ice nuclei relative to the published mean; they vary about tenfold")),
+           weight=0.5, batch=16),
+    Family("chilled_layer_power", "Ice fog with unlimited power",
+           "Counterfactual: the same shallow layer without the device bound.",
+           "Same model as chilled_layer.",
+           3, (ENV, Param("power_w", 1e6, 1e9, True, "far beyond any device"), Param("depth_m", 5, 100, True, ""),
+               Param("inp_fac", 0.1, 10, True, "")), counterfactual=True, weight=0.4, batch=16),
     Family("colder_climate", "How much colder would Dibrugarh have to be?",
            "Counterfactual: a uniform shift of the whole sounding lets snow reach the ground.",
            "Diagnostic distance-from-snow; not a mechanism.",
@@ -132,8 +146,8 @@ UNSUPPORTED = {
     "acoustic_or_shock_waves": "No validated mechanism links sound to snowfall; acoustic energy ends up as heat.",
     "refrigerant_or_cryogen_release": "Out of scope: material release is not modelled. Its heat budget is covered "
         "by direct_cooling and required_power.",
-    "ground_level_artificial_snow": "Out of scope: the brief excludes artificial snow; only natural cloud-formed "
-        "snow counts.",
+    "ground_level_artificial_snow": "Out of scope: the brief excludes artificial snow, so ice made inside a machine "
+        "is not studied. Ice forming in open air that a device has chilled is examined as chilled_layer.",
     "weakened_gravity_or_latent_heat": "Would require altering physical constants, which is forbidden.",
     "hail_counted_as_snow": "Hail does reach the ground in Assam (e.g. Moran, 27 Dec 2022) but is not snowfall.",
 }

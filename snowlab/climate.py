@@ -133,6 +133,11 @@ class Soundings:
         low = self.z <= 3000
         th = (self._T[:, low] / 100.0) * (P00 / (self._p[:, low] * 4.0)) ** (RD / CPD)
         self.instability = (np.maximum.accumulate(th, axis=1) - th).max(axis=1)
+        # Record QC: a surface value more than 2.5 K below the lowest credible daily minimum of the station
+        # (3.9 degC in 12,939 days) is an instrument fault, e.g. 0.2 degC on 2004-01-12, with 16.2 degC reported 3 h later.
+        with np.load(PROCESSED / "dibrugarh_daily.npz") as f:
+            self.record_min = float(np.nanmin(f["TMIN"][~f["tmin_bad"]]))
+        self.below_record = self.summary["t_sfc"] < self.record_min - 2.5
         x = PROCESSED / "dibrugarh_crosscheck.npz"
         n = len(self.time)
         self.synop_T, self.mismatch = np.full(n, np.nan), np.zeros(n, bool)
@@ -143,9 +148,9 @@ class Soundings:
 
     def credible(self) -> np.ndarray:
         """Soundings usable as evidence: not a climatological outlier, humidity sensor alive, no
-        impossible lapse rate, and surface temperature not contradicted by the synoptic report."""
+        impossible lapse rate, surface not far below the station record, and not contradicted by the synoptic report."""
         s = self.summary
-        return ~s["outlier"].astype(bool) & (s["rh_low"] > 0.15) & (self.instability <= 2.0) & ~self.mismatch
+        return ~s["outlier"].astype(bool) & (s["rh_low"] > 0.15) & (self.instability <= 2.0) & ~self.below_record & ~self.mismatch
 
     def __len__(self):
         return len(self.time)

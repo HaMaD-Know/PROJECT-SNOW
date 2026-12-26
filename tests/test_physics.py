@@ -147,3 +147,43 @@ def test_every_credible_sounding_is_physical():
         p = s.profile(int(i))
         assert np.all(np.diff(p["p"]) < 0) and np.all((p["T"] > 180) & (p["T"] < 325)) and np.all(p["q"] >= 0)
         assert np.all(p["q"] <= th.qsat_a(p["T"], p["p"]) * 1.02) and np.isfinite(p["u"]).all()
+
+
+def refreezing(warm_depth):
+    """Freezing air below 800 m, a warm layer of the given depth on top of it, cold above."""
+    from snowlab.thermo import qsat_a
+    a = atmosphere(9.0, rh=0.95)
+    T = np.where(a["z"] < 800.0, 264.15, np.where(a["z"] < 800.0 + warm_depth, 276.15, 268.15))
+    return {**a, "T": T, "q": 0.95 * qsat_a(T, a["p"])}
+
+
+def test_refrozen_rain_is_not_snow():
+    c = refreezing(300.0)
+    r = pt.run_l1(c, 1.0, dz=20.0, nbins=16)
+    ice = r["ice_flux"][0] / (r["ice_flux"][0] + r["liq_flux"][0])
+    assert r["refrozen_fraction"] > 0.25 and r["frozen_fraction"] < 0.2
+    assert ice == pytest.approx(r["frozen_fraction"] + r["refrozen_fraction"], rel=1e-9)     # no ice is lost from the books
+    assert np.all(np.diff(r["snow_flux"][(c["z"] > 780) & (c["z"] < 1150)]) >= 0)            # melted snow never comes back
+    ff, snow, _ = batch.frozen_fraction(c["z"], *(c[k][None] for k in ("T", "q", "p")), np.array([r["zstart"]]), np.ones(1),
+                                        np.ones(1), np.ones(1))
+    assert ff[0] == pytest.approx(r["frozen_fraction"], abs=0.03) and snow[0] == pytest.approx(r["snow_mm_h"], abs=0.03)
+    s = pt.run_l1(atmosphere(-3.0), 1.0)                                                     # no warm layer: all ice is snow
+    assert s["frozen_fraction"] > 0.999 and s["refrozen_fraction"] < 1e-9
+
+
+def test_column_model_separates_ice_pellets():
+    c = refreezing(900.0)
+    assert pt.run_l1(c, 1.0)["frozen_fraction"] < 0.02
+    r = column.run(c, 1.0, 1.0, dz=50.0, L_meso=1e3, radiation=False)
+    assert r["refrozen_rate"][-1].min() > 0.2 and r["max_frozen_fraction"] < 0.1       # coarse sizes and levels smear a little
+    assert r["water_residual_rel"] < 1e-9 and r["heat_residual_rel"] < 1e-9
+    fog = column.run(c, 0.0, 1.0, dz=50.0, L_meso=1e3, radiation=False)      # supercooled fog, no falling ice
+    assert fog["cloud"].max() > 1e-5 and fog["snow_rate"].max() == 0.0
+
+
+def test_ice_fog_is_limited_by_nuclei():
+    from snowlab.physics.chilled import ice_fog_rate, ice_nuclei
+    assert ice_nuclei(263.15) == pytest.approx(2000.0, rel=0.05)             # Meyers et al. (1992): about 2 per litre at -10 degC
+    assert ice_nuclei(273.2) == 0.0 and ice_fog_rate(274.0, 1e5, 50.0) == 0.0
+    assert ice_fog_rate(263.15, 1e5, 10.0) < ice_fog_rate(263.15, 1e5, 100.0) < 0.01        # mm/h, 0.1 needed
+    assert ice_fog_rate(263.15, 1e5, 100.0, 10.0) == pytest.approx(10 * ice_fog_rate(263.15, 1e5, 100.0))

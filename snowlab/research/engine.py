@@ -154,7 +154,7 @@ class Engine:
             p = np.maximum(lag, 0) + 0.1 * w / w.sum()
             key = keys[int(rng.choice(len(keys), p=p / p.sum()))]
         fam = FAMILIES[key]
-        n = min(n, 4) if fam.level == 3 else n
+        n = min(n, fam.batch) if fam.level == 3 else n
         P, y = self.store.history(key, fam.level)
         if len(y) < WARMUP or np.std(y) < 1e-9:
             strat, X = "latin_hypercube", opt.lhs(n, fam.dim, rng)

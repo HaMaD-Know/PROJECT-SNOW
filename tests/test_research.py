@@ -30,7 +30,7 @@ def test_gate_bounds_and_unknown_parameters():
 @pytest.mark.parametrize("key", list(F))
 def test_counterfactuals_never_score(key):
     if F[key].level == 3:
-        assert F[key].counterfactual
+        assert F[key].counterfactual or key == "chilled_layer"
         return
     x = {**MID[key], "env_rank": 1.0, "rate_mm_h": 2.0}
     if key == "colder_climate":
@@ -140,3 +140,24 @@ def test_published_database_round_trip(tmp_path):
     f = pack(tmp_path / "a.sqlite", tmp_path / "out" / "b.gz")
     assert install_bundled(tmp_path / "new" / "n.sqlite", f) and not install_bundled(tmp_path / "new" / "n.sqlite", f)
     assert Store(tmp_path / "new" / "n.sqlite").counts() == e.store.counts()
+
+
+def test_energy_bound_is_a_lower_bound_in_the_column_model():
+    """The time-dependent model must never make snow with less power than the first-law minimum, but must with much more."""
+    from snowlab.physics import energy
+    pr = evaluate.environments().by_rank(5)
+    need = energy.device_budget(pr, power_w=1e6)["power_required_W"]
+    x = {"env_rank": 5.0, "rate_mm_h": 2.0, "device_top_m": 1500.0}
+    run = lambda f, top: evaluate.evaluate("required_power", {**x, "power_w": f * need, "device_top_m": top})["status"]  # noqa: E731
+    assert [run(f, top) for f in (0.3, 0.9) for top in (500.0, 1000.0, 1500.0)] == ["failed"] * 6
+    assert run(4.0, 1500.0) == "counterfactual_success"
+
+
+def test_chilled_layer_reports_the_right_obstacle():
+    x = {"env_rank": 10.0, "depth_m": 10.0, "inp_fac": 1.0}
+    weak = evaluate.evaluate("chilled_layer", {**x, "power_w": 1e6})
+    assert weak["status"] == "failed" and weak["code"] == "chilled_air_drains" and weak["score"] == 0
+    strong = evaluate.evaluate("chilled_layer_power", {**x, "power_w": 3e7})
+    assert strong["status"] == "failed" and strong["code"] == "too_few_ice_nuclei"
+    assert strong["metrics"]["cap_mm_h"] > 0.1 > 10 * strong["metrics"]["snow_mm_h"]
+    assert evaluate.evaluate("chilled_layer", {**x, "power_w": 3e7})["status"] == "rejected"      # above the device limit

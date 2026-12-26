@@ -34,9 +34,9 @@ def _esi(xp, T):
 
 
 def frozen_fraction(z, T, q, p, zstart, rate, cap_fac, dens, nbins=16, dz=20.0, use_gpu=False):
-    """Frozen fraction of surface precipitation for N scenarios.
+    """Snow (never-melted ice) fraction of surface precipitation for N scenarios.
 
-    z (K,), T/q/p (N,K), the rest (N,).  Returns (frozen fraction, ice reaching the ground in mm/h, backend name).
+    z (K,), T/q/p (N,K), the rest (N,).  Returns (frozen fraction, snow reaching the ground in mm/h, backend name).
     """
     xp, name = backend(use_gpu)
     N = T.shape[0]
@@ -52,6 +52,7 @@ def frozen_fraction(z, T, q, p, zstart, rate, cap_fac, dens, nbins=16, dz=20.0, 
     zs = xp.asarray(zstart)
     mi = xp.broadcast_to(xp.asarray(m0), (N, nbins)).copy()
     ml = xp.zeros_like(mi)
+    mc = mi.copy()                                # never-melted ice, see particles.core
     rows = xp.arange(N)
     for s in range(nst):
         zz = zs - (s + 0.5) * h[:, 0]
@@ -96,14 +97,16 @@ def frozen_fraction(z, T, q, p, zstart, rate, cap_fac, dens, nbins=16, dz=20.0, 
         melt = xp.where(live, xp.clip(melt, -ml, mi), 0.0)
         mi, ml = mi - melt, ml + melt
         ml = ml + xp.where(live, xp.maximum(dl, -ml), 0.0)
-        mi = mi + xp.where(live, xp.maximum(di, -mi), 0.0)
+        di = xp.where(live, xp.maximum(di, -mi), 0.0)
+        mi = mi + di
         gone = (mi > 0) & (mi < 1e-3 * ml)
         ml = xp.where(gone, ml + mi, ml)
         mi = xp.where(gone, 0.0, mi)
+        mc = xp.minimum(xp.where((mc > 0) & (di > 0), mc * mi / xp.maximum(mi - di, 1e-300), mc), mi)
     num = xp.asarray(fr) / xp.asarray(m0)
-    I, L = (num * mi).sum(1), (num * ml).sum(1)
-    out = xp.where(I + L > 0, I / xp.maximum(I + L, 1e-300), 0.0)
-    snow = I * 3600.0                             # kg/m2/s -> mm/h of ice reaching the ground
+    S, tot = (num * mc).sum(1), (num * (mi + ml)).sum(1)
+    out = xp.where(tot > 0, S / xp.maximum(tot, 1e-300), 0.0)
+    snow = S * 3600.0                             # kg/m2/s -> mm/h of snow reaching the ground
     return (out, snow, name) if xp is np else (xp.asnumpy(out), xp.asnumpy(snow), name)
 
 

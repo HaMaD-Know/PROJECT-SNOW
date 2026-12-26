@@ -1,7 +1,7 @@
 {
  "soundings_used": 15981,
  "cold_season": 6411,
- "credible": 5840,
+ "credible": 5839,
  "first": "1945-06-01T13",
  "last": "2026-12-24T00",
  "monthly": [
@@ -161,7 +161,7 @@
    "synop_T": null,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 9.716796875,
+    "cooling_needed": 10.13671875,
     "wbz": 1660.909320350313,
     "t_sfc": 6.884881591796898,
     "precip_mm_h": 0.0,
@@ -178,7 +178,7 @@
    "synop_T": 5.800000190734863,
    "gauge_mm": 0.0,
    "era5": {
-    "cooling_needed": 10.17578125,
+    "cooling_needed": 10.400390625,
     "wbz": 1931.3403714836509,
     "t_sfc": 7.971337890625023,
     "precip_mm_h": 0.0,
@@ -195,7 +195,7 @@
    "synop_T": 7.199999809265137,
    "gauge_mm": 0.0,
    "era5": {
-    "cooling_needed": 10.3125,
+    "cooling_needed": 10.693359375,
     "wbz": 1803.8276303187438,
     "t_sfc": 9.368127441406273,
     "precip_mm_h": 0.000423286110162735,
@@ -212,7 +212,7 @@
    "synop_T": 7.199999809265137,
    "gauge_mm": 0.0,
    "era5": {
-    "cooling_needed": 9.609375,
+    "cooling_needed": 9.6484375,
     "wbz": 1972.3637106165393,
     "t_sfc": 9.046533203125023,
     "precip_mm_h": -1.6763806343078613e-06,
@@ -229,7 +229,7 @@
    "synop_T": null,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 8.92578125,
+    "cooling_needed": 9.04296875,
     "wbz": 1792.4546960601647,
     "t_sfc": 8.643518066406273,
     "precip_mm_h": 0.0,
@@ -246,7 +246,7 @@
    "synop_T": 8.0,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 11.6015625,
+    "cooling_needed": 11.81640625,
     "wbz": 2234.282204795113,
     "t_sfc": 9.578027343750023,
     "precip_mm_h": 0.0,
@@ -263,7 +263,7 @@
    "synop_T": 6.0,
    "gauge_mm": 0.0,
    "era5": {
-    "cooling_needed": 12.431640625,
+    "cooling_needed": 12.978515625,
     "wbz": 2455.494145003626,
     "t_sfc": 8.236871337890648,
     "precip_mm_h": 0.0,
@@ -280,7 +280,7 @@
    "synop_T": null,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 10.673828125,
+    "cooling_needed": 10.927734375,
     "wbz": 2017.6046970412342,
     "t_sfc": 8.663201904296898,
     "precip_mm_h": -1.6763806343078613e-06,
@@ -314,7 +314,7 @@
    "synop_T": 7.400000095367432,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 10.76171875,
+    "cooling_needed": 11.044921875,
     "wbz": 2147.2021188360914,
     "t_sfc": 9.356134033203148,
     "precip_mm_h": 0.0,
@@ -331,7 +331,7 @@
    "synop_T": 8.800000190734863,
    "gauge_mm": 0.0,
    "era5": {
-    "cooling_needed": 9.111328125,
+    "cooling_needed": 9.1796875,
     "wbz": 1689.6219851949534,
     "t_sfc": 8.096643066406273,
     "precip_mm_h": 0.0,
@@ -348,7 +348,7 @@
    "synop_T": 4.800000190734863,
    "gauge_mm": 0.0,
    "era5": {
-    "cooling_needed": 10.1171875,
+    "cooling_needed": 10.185546875,
     "wbz": 2185.9227558375865,
     "t_sfc": 9.381494140625023,
     "precip_mm_h": 0.011921580880880356,
@@ -365,7 +365,7 @@
    "synop_T": 8.0,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 11.97265625,
+    "cooling_needed": 12.20703125,
     "wbz": 2429.346122576471,
     "t_sfc": 10.156640625000023,
     "precip_mm_h": 0.0,
@@ -399,7 +399,7 @@
    "synop_T": 7.0,
    "gauge_mm": 0.0,
    "era5": {
-    "cooling_needed": 11.328125,
+    "cooling_needed": 11.46484375,
     "wbz": 2178.3858639848577,
     "t_sfc": 9.917291259765648,
     "precip_mm_h": 0.0,
@@ -416,7 +416,7 @@
    "synop_T": null,
    "gauge_mm": 0.0,
    "era5": {
-    "cooling_needed": 10.078125,
+    "cooling_needed": 10.126953125,
     "wbz": 2095.6160403761287,
     "t_sfc": 9.432855224609398,
     "precip_mm_h": 0.0,
@@ -433,7 +433,7 @@
    "synop_T": null,
    "gauge_mm": 0.0,
    "era5": {
-    "cooling_needed": 12.587890625,
+    "cooling_needed": 12.998046875,
     "wbz": 2219.13879261365,
     "t_sfc": 8.092919921875023,
     "precip_mm_h": 0.0,
@@ -450,7 +450,7 @@
    "synop_T": 9.399999618530273,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 13.7890625,
+    "cooling_needed": 13.984375,
     "wbz": 2524.695617274946,
     "t_sfc": 11.539849853515648,
     "precip_mm_h": -1.6763806343078613e-06,
@@ -467,7 +467,7 @@
    "synop_T": 7.599999904632568,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 12.900390625,
+    "cooling_needed": 13.1640625,
     "wbz": 2281.186979795663,
     "t_sfc": 10.106835937500023,
     "precip_mm_h": 0.0,
@@ -484,7 +484,7 @@
    "synop_T": 10.399999618530273,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 13.02734375,
+    "cooling_needed": 13.212890625,
     "wbz": 2381.023769224238,
     "t_sfc": 10.687982177734398,
     "precip_mm_h": 0.0,
@@ -501,7 +501,7 @@
    "synop_T": null,
    "gauge_mm": 0.0,
    "era5": {
-    "cooling_needed": 10.732421875,
+    "cooling_needed": 10.8203125,
     "wbz": 2170.2403798469777,
     "t_sfc": 9.352838134765648,
     "precip_mm_h": 1.6763806343078613e-06,
@@ -518,7 +518,7 @@
    "synop_T": 9.399999618530273,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 14.130859375,
+    "cooling_needed": 14.39453125,
     "wbz": 2598.4469060272995,
     "t_sfc": 11.579827880859398,
     "precip_mm_h": 1.6763806343078613e-06,
@@ -535,7 +535,7 @@
    "synop_T": 9.399999618530273,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 12.197265625,
+    "cooling_needed": 12.392578125,
     "wbz": 2198.762015363242,
     "t_sfc": 10.612573242187523,
     "precip_mm_h": -1.6763806343078613e-06,
@@ -552,7 +552,7 @@
    "synop_T": 8.600000381469727,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 12.3828125,
+    "cooling_needed": 12.548828125,
     "wbz": 2284.8851859436454,
     "t_sfc": 10.353692626953148,
     "precip_mm_h": 0.0,
@@ -569,7 +569,7 @@
    "synop_T": 7.800000190734863,
    "gauge_mm": 0.30000001192092896,
    "era5": {
-    "cooling_needed": 10.673828125,
+    "cooling_needed": 10.712890625,
     "wbz": 2253.4294649324097,
     "t_sfc": 9.880029296875023,
     "precip_mm_h": 0.010899826884269714,
@@ -586,7 +586,7 @@
    "synop_T": 8.0,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 11.513671875,
+    "cooling_needed": 11.689453125,
     "wbz": 2281.6583830716577,
     "t_sfc": 10.030053710937523,
     "precip_mm_h": 0.0,
@@ -637,7 +637,7 @@
    "synop_T": 9.800000190734863,
    "gauge_mm": null,
    "era5": {
-    "cooling_needed": 12.802734375,
+    "cooling_needed": 12.9296875,
     "wbz": 2413.702926899249,
     "t_sfc": 11.434442138671898,
     "precip_mm_h": -3.3527612686157227e-06,
@@ -654,7 +654,7 @@
    "synop_T": 9.0,
    "gauge_mm": 0.0,
    "era5": {
-    "cooling_needed": 10.830078125,
+    "cooling_needed": 10.83984375,
     "wbz": 2266.5351840917933,
     "t_sfc": 11.035882568359398,
     "precip_mm_h": 0.0,
@@ -664,9 +664,9 @@
  ],
  "min_cooling_sonde": 3.056640625,
  "min_cooling_era5": 8.5546875,
- "mean_era5_minus_sonde": 4.68359375,
+ "mean_era5_minus_sonde": 4.85546875,
  "wbz_min": 1161.308837890625,
- "wbz_p01": 1670.475341796875,
+ "wbz_p01": 1670.4447021484375,
  "fzl_min": 1528.4696044921875,
  "coldest_days": [
   {

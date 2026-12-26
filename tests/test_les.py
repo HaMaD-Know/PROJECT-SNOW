@@ -30,4 +30,14 @@ def test_cold_column_sinks():
 def test_same_seed_same_answer():
     k = dict(rate_mm_h=2.0, minutes=2.0, dx=50.0, dz=50.0, Lx=800.0, nparticles=4000)
     a, b, c = (snow3d.run(atmosphere(3.0), seed=s, **k) for s in (5, 5, 6))
-    assert a["minute_ice_kg"] == b["minute_ice_kg"] and np.any(np.array(a["minute_ice_kg"]) != np.array(c["minute_ice_kg"]))
+    assert a["minute_snow_kg"] == b["minute_snow_kg"] and np.any(np.array(a["minute_snow_kg"]) != np.array(c["minute_snow_kg"]))
+
+
+def test_chilled_layer_upper_limit_and_nuclei():
+    from snowlab.physics import chilled
+    a = atmosphere(7.0, wind=0.5)
+    weak, strong = (chilled.run(a, P, 10.0, minutes=6.0) for P in (1e5, 3e7))
+    assert weak["cap_mm_h"] == 0.0 and -2.0 < weak["T_layer_C"] - weak["T_before_C"] < 0.0
+    assert strong["cap_mm_h"] > 0.5 and strong["T_layer_C"] < -3.0          # fog could fall if it froze ...
+    assert strong["snow_mm_h"] == strong["nuclei_limit_mm_h"] < 0.01        # ... but natural nuclei do not freeze it
+    assert strong["complete"] and strong["finite"] and strong["div_max"] < 1e-9

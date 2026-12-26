@@ -9,7 +9,7 @@ import numpy as np
 from ..climate import Soundings
 from ..config import PROCESSED, TARGET
 from ..constants import CPD, LV0, P00, RD, T0
-from ..physics import column, energy, snow3d
+from ..physics import chilled, column, energy, snow3d
 from ..physics import particles as pt
 from ..thermo import qsat_a, wet_bulb_a
 from .hypotheses import FAMILIES, gate
@@ -95,7 +95,7 @@ def _l1(key, x, prof):
         return pt.run_l1({**pr, "T": T2, "q": q2}, x["rate_mm_h"], **kw)["frozen_fraction"]
     ff = r["frozen_fraction"]
     good = ff >= MIN_FROZEN and r["snow_mm_h"] >= MIN_RATE
-    return {"frozen_fraction": ff, "survival": min(r["survival"], 1.0), "snow_mm_h": r["snow_mm_h"], "z10": r["z10"],
+    return {"frozen_fraction": ff, "refrozen_fraction": r["refrozen_fraction"], "survival": min(r["survival"], 1.0), "snow_mm_h": r["snow_mm_h"], "z10": r["z10"],
             "z50": r["z50"], "duration_s": 600.0 if good else 0.0, "coverage": 1.0 if good else 0.0,
             "control_frozen": ctl["frozen_fraction"], "ff_warm": shifted(1.0), "ff_cold": shifted(-1.0),
             "fall_time_s": float(np.median(r["bin_time"])), "residual": 0.0, "finite": True,
@@ -119,17 +119,18 @@ def _l2_args(key, x):
 def _l2(key, x, prof, dz=50.0):
     a = _l2_args(key, x)
     r = column.run(prof, dz=dz, **a)
-    cold = r["ice"][:, 1] / np.maximum(r["ice"][:, 1] + r["liq"][:, 1], 1e-12)
+    cold = r["snow"][:, 1] / np.maximum(r["ice"][:, 1] + r["liq"][:, 1], 1e-12)
     wet = r["ice"][:, 1] + r["liq"][:, 1] > 1e-7
     z10 = float(r["z"][-1])
     for t in range(cold.shape[0]):
         k = np.nonzero((cold[t] >= 0.1) & wet[t])[0]
         if len(k):
             z10 = min(z10, float(r["z"][k[0]]) - 0.5 * dz)
-    snow, tot = r["snow_rate"], r["snow_rate"] + r["rain_rate"]
-    ffc = float(np.max(np.where(tot[:, 0] > 0.02, snow[:, 0] / np.maximum(tot[:, 0], 1e-12), 0.0)))
+    snow, tot = r["snow_rate"], r["snow_rate"] + r["rain_rate"] + r["refrozen_rate"]
+    ffc = float(np.max(np.where(tot[:, 0] >= MIN_RATE, snow[:, 0] / np.maximum(tot[:, 0], 1e-12), 0.0)))
     ff = r["max_frozen_fraction"]
-    out = {"frozen_fraction": ff, "survival": float(min(r["max_snow_mm_h"] / max(x["rate_mm_h"], 1e-9), 1.0)),
+    pellets = float(np.max(np.where(tot[:, 1] >= MIN_RATE, r["refrozen_rate"][:, 1] / np.maximum(tot[:, 1], 1e-12), 0.0)))
+    out = {"frozen_fraction": ff, "refrozen_fraction": pellets, "survival": float(min(r["max_snow_mm_h"] / max(x["rate_mm_h"], 1e-9), 1.0)),
            "snow_mm_h": r["max_snow_mm_h"], "z10": max(z10, 0.0), "z50": float("nan"), "duration_s": r["snow_seconds"],
            "coverage": 1.0 if r["snow_seconds"] > 0 else 0.0, "control_frozen": ffc,
            "residual": max(r["heat_residual_rel"], r["water_residual_rel"]), "finite": r["finite"],
@@ -142,21 +143,33 @@ def _l2(key, x, prof, dz=50.0):
     return out
 
 
+def _chilled(x, prof, seed, refine, stop):
+    r = chilled.run(prof, x["power_w"], x["depth_m"], x["inp_fac"], dx=6.25 / refine, dz=5.0 / refine, seed=seed, stop=stop)
+    ff = 1.0 if r["snow_mm_h"] >= MIN_RATE else 0.0          # nothing else falls, so it is all or nothing
+    near = 0.5 * np.exp(-max(r["T_layer_C"] + 3.0, 0.0) / 5.0) + 0.5 * min(r["snow_mm_h"] / MIN_RATE, 1.0) ** 0.25
+    keep = ("cap_mm_h", "nuclei_limit_mm_h", "snow_mm_h", "duration_s", "cap_duration_s", "coverage", "T_layer_C", "T_coldest_C",
+            "T_before_C", "finite", "w_min", "dx", "dz", "complete")
+    return {"frozen_fraction": ff, "refrozen_fraction": 0.0, "survival": ff, "z10": 0.0, "z50": float("nan"), "control_frozen": 0.0,
+            "ff_warm": ff, "ff_cold": ff, "residual": r["div_max"], "proximity": float(near), **{k: r[k] for k in keep}}
+
+
 def _l3(key, x, prof, seed, refine=1.0, stop=None):
+    if key in ("chilled_layer", "chilled_layer_power"):
+        return _chilled(x, prof, seed, refine, stop)
     W = x.get("width_m", TARGET.width_m)
     dx = max(25.0, W / 20.0) / refine
     r = snow3d.run(prof, rate_mm_h=x["rate_mm_h"], minutes=10.0, field=W, Lx=max(1600.0, 6 * W), dx=dx,
                    dz=25.0 / refine, precool=key == "gifted_column", wind_scale=x.get("wind_scale", 1.0),
                    device_power_w=x.get("power_w", x.get("flux_w_m2", 0.0) * TARGET.length_m * TARGET.width_m),
                    device_top_m=x.get("device_top_m", 100.0), nparticles=20000, seed=seed, stop=stop)
-    return {"frozen_fraction": r["frozen_fraction"], "survival": min(r["snow_mm_h"] / max(x["rate_mm_h"], 1e-9), 1.0),
+    return {"frozen_fraction": r["frozen_fraction"], "refrozen_fraction": r["refrozen_fraction"], "survival": min(r["snow_mm_h"] / max(x["rate_mm_h"], 1e-9), 1.0),
             "snow_mm_h": r["snow_mm_h"], "z10": 0.0 if r["frozen_fraction"] > 0.1 else pt.wet_bulb_zero(
                 prof["z"], prof["T"], prof["q"], prof["p"]) * (1 - r["frozen_fraction"] / 0.1), "z50": float("nan"),
             "duration_s": r["snow_seconds"], "coverage": r["coverage"], "control_frozen": r["frozen_fraction_outside"],
             "ff_warm": r["frozen_fraction"], "ff_cold": r["frozen_fraction"], "residual": r["div_max"],
             "finite": r["finite"], "w_min": r["w_min"], "dx": r["dx"], "dz": r["dz"], "complete": r["complete"],
-            "minute_frozen": (np.array(r["minute_ice_kg"]) / np.maximum(
-                np.array(r["minute_ice_kg"]) + np.array(r["minute_liq_kg"]), 1e-12)).round(3).tolist()}
+            "minute_frozen": (np.array(r["minute_snow_kg"]) / np.maximum(
+                np.array(r["minute_snow_kg"]) + np.array(r["minute_other_kg"]), 1e-12)).round(3).tolist()}
 
 
 def met(m: dict) -> bool:
@@ -192,10 +205,22 @@ def diagnose(fam, x, prof, m, b) -> tuple[str, str]:
     if m["frozen_fraction"] >= MIN_FROZEN and m["duration_s"] < TARGET.duration_min_s:
         return "too_brief", (f"Mostly frozen precipitation lasted {m['duration_s']:.0f} s, less than the "
                              f"{TARGET.duration_min_s:.0f} s target.")
+    if m["refrozen_fraction"] >= 0.3:
+        return "ice_pellets", (
+            f"{m['refrozen_fraction'] * 100:.0f}% of the precipitation is meltwater that refroze in the chilled air near the ground. "
+            "That is ice pellets, not snow.")
     if fam.key == "gifted_column":
         return "column_collapses", (
             f"Even a free cold column {x['width_m']:.0f} m wide sank at up to {-m['w_min']:.1f} m/s, spread out and mixed "
             f"with warm air; frozen fraction over the run {m['frozen_fraction']:.2f}.")
+    if fam.key in ("chilled_layer", "chilled_layer_power"):
+        if m["cap_mm_h"] < MIN_RATE:
+            return "chilled_air_drains", (
+                f"{x['power_w'] / 1e6:.3g} MW lowered the air over the field from {m['T_before_C']:.1f} to {m['T_layer_C']:.1f} degC at best; "
+                "fog needs -3 degC or colder to freeze at all. The chilled air spreads sideways and is replaced.")
+        return "too_few_ice_nuclei", (
+            f"The layer reached {m['T_coldest_C']:.1f} degC and enough fog formed for {m['cap_mm_h']:.2f} mm/h, but natural ice nuclei allow only "
+            f"{m['nuclei_limit_mm_h']:.2g} mm/h; the rest stays liquid.")
     warm = f"wet-bulb zero at {m['wbz']:.0f} m above ground"
     if fam.key == "vertical_mixing" and x["fraction"] > 0.2:
         return "adiabatic_warming", (f"Air brought down warms 9.8 K/km; mixing left the snow line at {m['z10']:.0f} m ({warm}).")
@@ -245,7 +270,7 @@ def evaluate(key: str, x: dict, seed: int = 0, level: int | None = None, refine:
     else:
         m = _l3(key, x, _l3_environment(key, x, prof), seed, refine, stop)
     hrs = x.get("hours", 1 / 6)
-    mo = energy.moisture(prof, x["rate_mm_h"], hrs * 3600)
+    mo = energy.moisture(prof, x.get("rate_mm_h", MIN_RATE), hrs * 3600)
     m.update(wbz=pt.wet_bulb_zero(prof["z"], prof["T"], prof["q"], prof["p"]), device_power_w=power,
              tw_sfc_C=float(wet_bulb_a(prof["T"][0], prof["q"][0], prof["p"][0]) - T0), t_sfc_C=float(prof["T"][0] - T0),
              power_required_W=b["power_required_W"], energy_required_J=b["energy_total_J"],
@@ -270,7 +295,7 @@ def evaluate(key: str, x: dict, seed: int = 0, level: int | None = None, refine:
         code, reason = diagnose(fam, x, prof, m, b)
     m["score_parts"] = parts
     m["natural_control_snows"] = bool(natural)
-    return {**base, "status": status, "score": sc, "proximity": proximity(m["z10"], m["frozen_fraction"]), "code": code,
+    return {**base, "status": status, "score": sc, "proximity": m.pop("proximity", None) or proximity(m["z10"], m["frozen_fraction"]), "code": code,
             "reason": reason, "metrics": {k: _clean(v) for k, v in m.items()}}
 
 

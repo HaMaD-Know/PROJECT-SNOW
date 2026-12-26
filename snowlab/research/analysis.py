@@ -104,6 +104,12 @@ def summary(st: Store, sensitivity: bool = True) -> dict:
     pw2, pw3 = pts("required_power", "power_w", 2), pts("required_power", "power_w", 3)
     dev = pts("direct_cooling", "power_w", 2)
     gift = pts("gifted_column", "width_m", 3)
+    chill, chill_snow = [], []
+    for r in st.q("SELECT id,params,metrics,counterfactual FROM live WHERE family IN ('chilled_layer','chilled_layer_power') AND level=3 "
+                  "AND status NOT IN ('rejected','invalid') ORDER BY id DESC LIMIT 3000"):
+        x, m = json.loads(r["params"]), json.loads(r["metrics"])
+        chill.append([x["power_w"], m["cap_mm_h"], r["id"], int(r["counterfactual"]), int(m["cap_mm_h"] >= 0.1), m["T_layer_C"] - m["T_before_C"]])
+        chill_snow.append(m["snow_mm_h"])
     prog = st.q("SELECT id, created, proximity, counterfactual FROM live WHERE status!='rejected' ORDER BY id")
     step = max(1, len(prog) // 300)
     best = 0.0
@@ -116,7 +122,8 @@ def summary(st: Store, sensitivity: bool = True) -> dict:
     sens = {k: v for k in FAMILIES if (v := sensitivity_of(st, k))} if sensitivity else {}
     return {"counts": st.counts(), "families": fams, "unsupported": UNSUPPORTED, "successes": fals, "challenge_tests": reasons,
             "failure_codes": codes, "verdicts": verdicts, "cooling_points": cool, "power_points": pw2, "power_points_l3": pw3,
-            "device_points": dev, "gift_points": gift, "progress": line,
+            "device_points": dev, "gift_points": gift, "chill_points": chill,
+            "chill_max_snow_mm_h": max(chill_snow, default=None), "chill_min_power_cap": min((p[0] for p in chill if p[4]), default=None), "progress": line,
             "min_dT_success": threshold([p[0] for p in cool], [p[3] for p in cool]),
             "min_power_success_l2": threshold([p[0] for p in pw2], [p[3] for p in pw2]),
             "min_power_success_l3": threshold([p[0] for p in pw3], [p[3] for p in pw3]),

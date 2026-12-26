@@ -150,6 +150,16 @@ def step(mi, ml, kind, T, q, p, dt, cap_fac, dens):
 
 
 @njit(**_o)
+def core(mc, mi, dvi):
+    """Ice that has never been liquid.  It takes its share of deposition and shrinks by melting and sublimation;
+    refrozen meltwater never rejoins it (and is assumed to melt first, which favours snow).  Only this ice
+    counts as snow: rain that refreezes near a chilled surface is ice pellets, not snowfall."""
+    if mc > 0.0 and dvi > 0.0:
+        mc *= mi / (mi - dvi)             # deposition only happens when nothing melts or freezes
+    return min(mc, mi)
+
+
+@njit(**_o)
 def interp1(z, a, x):
     if x <= z[0]:
         return a[0]
@@ -166,13 +176,14 @@ def fall_spectrum(z, T, q, p, u, v, w_air, zstart, dmelt, flux, kind, cap_fac, d
     """Steady fall of a particle spectrum from ``zstart`` to the ground (z in m AGL).
 
     dmelt: melted diameters (m); flux: mass flux carried by each bin at zstart (kg m-2 s-1).
-    Returns ice flux and liquid flux on ``z``; surface ice mass per bin; fall time and
+    Returns ice, liquid and snow (never-melted ice) flux on ``z``; surface ice mass per bin; fall time and
     horizontal drift per bin; and the heat extracted from the air per unit area (W m-2)
     in each layer z[k]..z[k+1].
     """
     nb, nz = dmelt.shape[0], z.shape[0]
     fice = np.zeros(nz)
     fliq = np.zeros(nz)
+    fsnow = np.zeros(nz)
     heat = np.zeros(nz)
     mice = np.zeros(nb)
     time = np.zeros(nb)
@@ -181,7 +192,7 @@ def fall_spectrum(z, T, q, p, u, v, w_air, zstart, dmelt, flux, kind, cap_fac, d
     for b in range(nb):
         m0 = math.pi / 6.0 * RHO_W * dmelt[b] ** 3
         num = flux[b] / m0
-        mi, ml = m0, 0.0
+        mi, ml, mc = m0, 0.0, m0
         zz = zstart
         k = nz - 1
         while k >= 0 and z[k] > zz:
@@ -200,6 +211,7 @@ def fall_spectrum(z, T, q, p, u, v, w_air, zstart, dmelt, flux, kind, cap_fac, d
                 break
             dt = h / vf
             mi, ml, dm, dl, di, _ = step(mi, ml, kind, Tz, qz, pz, dt, cap_fac, dens)
+            mc = core(mc, mi, di)
             if kind != SNOW and mi > 0 and ml > 0.25 * mi:
                 ml = 0.25 * mi     # shed water falls as rain; heat already accounted for
             time[b] += dt
@@ -211,12 +223,13 @@ def fall_spectrum(z, T, q, p, u, v, w_air, zstart, dmelt, flux, kind, cap_fac, d
             if k >= 0 and zz <= z[k] + 1e-6:
                 fice[k] += num * mi
                 fliq[k] += num * ml
+                fsnow[k] += num * mc
                 k -= 1
         if zz <= z[0] + 1e-6:
             mice[b] = mi
         else:
             mice[b] = -1.0         # never reached the ground
-    return fice, fliq, mice, time, dx, dy, heat
+    return fice, fliq, fsnow, mice, time, dx, dy, heat
 
 
 def spectrum(rate_mm_h: float, nbins: int = 24, dmax: float = 5.0e-3, kind: int = SNOW,
@@ -246,15 +259,16 @@ def run_l1(prof: dict, rate_mm_h: float = 2.0, zstart: float | None = None, kind
     d, fl = spectrum(rate_mm_h, nbins, kind=kind, d_single=d_single)
     u = np.nan_to_num(np.asarray(prof.get("u", np.zeros_like(z)), float))
     v = np.nan_to_num(np.asarray(prof.get("v", np.zeros_like(z)), float))
-    fi, fq, mice, t, dx, dy, heat = fall_spectrum(z, T, q, p, u, v, w_air, zstart, d, fl, kind, cap_fac, dens, dz)
+    fi, fq, fs, mice, t, dx, dy, heat = fall_spectrum(z, T, q, p, u, v, w_air, zstart, d, fl, kind, cap_fac, dens, dz)
     tot0 = fl.sum()
     below = z <= zstart
-    reach10 = below & (fi >= 0.10 * tot0)
-    reach50 = below & (fi >= 0.50 * tot0)
+    reach10 = below & (fs >= 0.10 * tot0)
+    reach50 = below & (fs >= 0.50 * tot0)
     sfc = fi[0] + fq[0]
-    return {"ice_flux": fi, "liq_flux": fq, "survival": float(fi[0] / tot0), "zstart": float(zstart),
-            "frozen_fraction": float(fi[0] / sfc) if sfc > 0 else 0.0,
-            "precip_mm_h": float(sfc * 3600), "snow_mm_h": float(fi[0] * 3600),
+    return {"ice_flux": fi, "liq_flux": fq, "snow_flux": fs, "survival": float(fs[0] / tot0), "zstart": float(zstart),
+            "frozen_fraction": float(fs[0] / sfc) if sfc > 0 else 0.0,
+            "refrozen_fraction": float((fi[0] - fs[0]) / sfc) if sfc > 0 else 0.0,
+            "precip_mm_h": float(sfc * 3600), "snow_mm_h": float(fs[0] * 3600),
             "z10": float(z[reach10][0]) if reach10.any() else float(zstart),
             "z50": float(z[reach50][0]) if reach50.any() else float(zstart),
             "bin_d": d, "bin_time": t, "bin_dx": dx, "bin_dy": dy, "bin_ice": mice, "heat": heat}

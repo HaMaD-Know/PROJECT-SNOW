@@ -11,17 +11,18 @@ from ..constants import CPD, P00, RD, T0
 from ..thermo import qsat_a, wet_bulb_a
 from . import particles as pt
 from .les import Anelastic
-from .particles import SNOW, interp1, step
+from .particles import SNOW, core, interp1, step
 
 
 @njit(cache=True, nogil=True)
 def _trajectory(z, T, q, p, zstart, m0, dt, nmax, out):
-    """Fall history of one flake in still air: rows (z, mi, ml)."""
-    zz, mi, ml = zstart, m0, 0.0
+    """Fall history of one flake in still air: rows (z, ice, liquid, never-melted ice)."""
+    zz, mi, ml, mc = zstart, m0, 0.0, m0
     n = 0
     while zz > 0 and n < nmax and mi + ml > 1e-13:
-        out[n, 0], out[n, 1], out[n, 2] = zz, mi, ml
-        mi, ml, _, _, _, v = step(mi, ml, SNOW, interp1(z, T, zz), interp1(z, q, zz), interp1(z, p, zz), dt, 1.0, 1.0)
+        out[n, 0], out[n, 1], out[n, 2], out[n, 3] = zz, mi, ml, mc
+        mi, ml, _, _, di, v = step(mi, ml, SNOW, interp1(z, T, zz), interp1(z, q, zz), interp1(z, p, zz), dt, 1.0, 1.0)
+        mc = core(mc, mi, di)
         zz -= v * dt
         n += 1
     return n
@@ -84,7 +85,7 @@ def run(prof: dict, rate_mm_h: float = 2.0, minutes: float = 10.0, dx: float = 2
     m0 = math.pi / 6 * 1000.0 * d ** 3
     area = Lx * Ly
     dtt, traj, cnt = 5.0, [], []
-    buf = np.empty((4000, 3))
+    buf = np.empty((4000, 4))
     for b in range(nbins):
         n = _trajectory(z, T, q, p, zsrc, m0[b], dtt, 4000, buf)
         traj.append(buf[:n].copy())
@@ -104,7 +105,7 @@ def run(prof: dict, rate_mm_h: float = 2.0, minutes: float = 10.0, dx: float = 2
             inside = (np.abs(xs - xc) <= field / 2) & (np.abs(ys - yc) <= field / 2)
             t[inside] = buf[rng.integers(0, n, int(inside.sum()))]
             w8[inside] *= n * dtt / residence[b]
-        m.add_particles(xs, ys, t[:, 0], t[:, 1], t[:, 2], w8)
+        m.add_particles(xs, ys, t[:, 0], t[:, 1], t[:, 2], w8, t[:, 3])
     acc = np.zeros(nbins)
 
     def inject(mod, dt):
@@ -139,8 +140,8 @@ def run(prof: dict, rate_mm_h: float = 2.0, minutes: float = 10.0, dx: float = 2
     dur = max(m.time - spinup_min * 60.0, 1.0)
 
     def stats(sel, a):
-        ice, liq = L[sel, 2].sum(), L[sel, 3].sum()
-        return float(ice / max(ice + liq, 1e-30)), float(ice / a / dur * 3600)
+        sn, rest = L[sel, 2].sum(), L[sel, 3].sum()
+        return float(sn / max(sn + rest, 1e-30)), float(sn / a / dur * 3600)
     afield = field * min(field, Ly)
     ff, snow = stats(on, afield)
     ffo, snowo = stats(off, max(Lx - 8 * field, 1.0) * Ly)
@@ -163,8 +164,9 @@ def run(prof: dict, rate_mm_h: float = 2.0, minutes: float = 10.0, dx: float = 2
             "complete": complete, "w_min": wmin, "w_max": wmax, "field_T": col, "z": m.zc.copy(),
             "field_T_sfc_C": float(col[0] - T0), "env_T_sfc_C": float(T[0] - T0), "div_max": m.divergence_max(),
             "landed": int(on.sum()), "dx": dx, "dz": dz, "nx": nx, "ny": ny, "nz": nz, "sink_energy_J": m.sink_energy,
+            "refrozen_fraction": float(L[on, 4].sum() / max(L[on, 2:4].sum(), 1e-30)),
             "finite": bool(np.isfinite(m.th).all() and np.isfinite(m.u).all()), "frames": snaps,
-            "minute_ice_kg": ts[:, 0].tolist(), "minute_liq_kg": ts[:, 1].tolist(), "Lx": Lx, "top": top}
+            "minute_snow_kg": ts[:, 0].tolist(), "minute_other_kg": ts[:, 1].tolist(), "Lx": Lx, "top": top}
 
 
 def _snapshot(m: Anelastic) -> dict:
@@ -176,4 +178,4 @@ def _snapshot(m: Anelastic) -> dict:
             "w": (0.5 * (m.w[:, j, 1:] + m.w[:, j, :-1])).astype("f4"), "u": m.u[:, j, :].astype("f4"),
             "qv": m.qv[:, j, :].astype("f4"), "qc": m.qc[:, j, :].astype("f4"),
             "px": m.parts[0][s].astype("f4"), "py": m.parts[1][s].astype("f4"), "pz": m.parts[2][s].astype("f4"),
-            "pf": (m.parts[3][s] / np.maximum(m.parts[3][s] + m.parts[4][s], 1e-30)).astype("f4")}
+            "pf": (m.parts[6][s] / np.maximum(m.parts[3][s] + m.parts[4][s], 1e-30)).astype("f4")}

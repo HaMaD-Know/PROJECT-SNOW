@@ -23,7 +23,7 @@ from numba import njit
 from ..constants import CPD, EPS, G, KARMAN, LF0, LS0, LV0, RD, RV, SIGMA, T0
 from ..thermo import moist_lapse, qsat, qsat_ice, rho_air
 from . import particles as pt
-from .particles import SNOW, step
+from .particles import SNOW, core, step
 from .radiation import cos_zenith, longwave, shortwave_down
 
 _o = dict(cache=True, nogil=True)
@@ -81,7 +81,7 @@ def _tridiag(a, b, c, d):
 @njit(**_o)
 def integrate(z, dz, p, T0_env, q0_env, u, v, w_asc, nt, dt, d_cls, flux_top, t_on, t_off,
               L_meso, L_field, dev_heat, boost, conv_tau, lat, doy, hour0, Tdeep, radiation_on,
-              cap_fac, dens, nout, out_T, out_q, out_ice, out_liq, out_cld, ser):
+              cap_fac, dens, nout, out_T, out_q, out_ice, out_liq, out_snow, out_cld, ser):
     """See ``run`` for the argument meanings.  ``ser`` rows: per output time and column."""
     nz, nb = z.shape[0], d_cls.shape[0]
     nc = 2
@@ -92,6 +92,7 @@ def integrate(z, dz, p, T0_env, q0_env, u, v, w_asc, nt, dt, d_cls, flux_top, t_
     N = np.zeros((nc, nb, nz))
     Mi = np.zeros((nc, nb, nz))
     Ml = np.zeros((nc, nb, nz))
+    Mc = np.zeros((nc, nb, nz))           # part of Mi that has never melted (snow)
     rho = np.empty(nz)
     for k in range(nz):
         rho[k] = rho_air(T0_env[k], p[k], q0_env[k])
@@ -117,6 +118,8 @@ def integrate(z, dz, p, T0_env, q0_env, u, v, w_asc, nt, dt, d_cls, flux_top, t_
     ice_acc = np.zeros(nc)
     liq_acc = np.zeros(nc)
     ice_prev = np.zeros(nc)
+    snow_acc = np.zeros(nc)
+    snow_prev = np.zeros(nc)
     liq_prev = np.zeros(nc)
     a = np.empty(nz)
     b = np.empty(nz)
@@ -158,6 +161,7 @@ def integrate(z, dz, p, T0_env, q0_env, u, v, w_asc, nt, dt, d_cls, flux_top, t_
                         N[1, j, k] += dn
                         Mi[1, j, k] += di
                         Ml[1, j, k] += dl
+                        Mc[1, j, k] += r * (Mc[0, j, k] - Mc[1, j, k])
                         bud[c, 3] -= LF0 * di * dz
                         bud[c, 4] += (di + dl) * dz
             # 2. large-scale ascent (upstream differences)
@@ -248,8 +252,12 @@ def integrate(z, dz, p, T0_env, q0_env, u, v, w_asc, nt, dt, d_cls, flux_top, t_
                 tot = qc[c, k] + qi[c, k]
                 if tot > 1e-4:
                     conv = (tot - 1e-4) * (1.0 - math.exp(-dt / conv_tau))
-                    if T[c, k] < T0 - 3.0:
-                        # all converted condensate becomes snow (riming/aggregation), freezing any liquid
+                    have = Mi[c, :, k].sum()
+                    if T[c, k] < T0 - 3.0 and have > 1e-7:
+                        # falling ice collects the condensate, freezing any liquid.  It counts as snow in proportion to
+                        # the snow in that ice.  Fog without falling ice stays liquid: natural ice nuclei are far
+                        # too few to turn it into snow (see chilled.ice_fog_rate).
+                        share = Mc[c, :, k].sum() / have
                         fl = qc[c, k] / tot
                         T[c, k] += LF0 * conv * fl / CPD
                         ism = 1.0
@@ -264,6 +272,7 @@ def integrate(z, dz, p, T0_env, q0_env, u, v, w_asc, nt, dt, d_cls, flux_top, t_
                     N[c, j, k] += mass / m0[j]
                     if ism > 0:
                         Mi[c, j, k] += mass
+                        Mc[c, j, k] += mass * share
                     else:
                         Ml[c, j, k] += mass
             # 8. falling precipitation: phase change then upstream sedimentation, class by class
@@ -271,14 +280,15 @@ def integrate(z, dz, p, T0_env, q0_env, u, v, w_asc, nt, dt, d_cls, flux_top, t_
             if c == 1:
                 fac = boost
             for j in range(nb):
-                inN = inI = inL = 0.0
+                inN = inI = inL = inC = 0.0
                 if t_on <= time <= t_off:
                     inI = flux_top[j] * fac * dt
                     inN = inI / m0[j]
+                    inC = inI
                     bud[c, 10] += inI
                 for k in range(nz - 1, -1, -1):
                     n_ = N[c, j, k]
-                    lossN = lossI = lossL = 0.0
+                    lossN = lossI = lossL = lossC = 0.0
                     if n_ > 1e-9:
                         mi, ml = Mi[c, j, k] / n_, Ml[c, j, k] / n_
                         if mi + ml > 1e-13:
@@ -288,34 +298,40 @@ def integrate(z, dz, p, T0_env, q0_env, u, v, w_asc, nt, dt, d_cls, flux_top, t_
                             qv[c, k] -= s * (dvl + dvi)
                             Mi[c, j, k] = n_ * mi
                             Ml[c, j, k] = n_ * ml
+                            Mc[c, j, k] = n_ * core(Mc[c, j, k] / n_, mi, dvi)
                             cfl = min(vf * dt / dz, 1.0)
                             lossN, lossI, lossL = cfl * n_, cfl * Mi[c, j, k], cfl * Ml[c, j, k]
+                            lossC = cfl * Mc[c, j, k]
                         else:              # residue returns to vapour
                             qv[c, k] += (Mi[c, j, k] + Ml[c, j, k]) / rho[k]
                             T[c, k] -= (LV0 * Ml[c, j, k] + LS0 * Mi[c, j, k]) / rho[k] / CPD
-                            N[c, j, k] = Mi[c, j, k] = Ml[c, j, k] = 0.0
+                            N[c, j, k] = Mi[c, j, k] = Ml[c, j, k] = Mc[c, j, k] = 0.0
                     N[c, j, k] += inN / dz - lossN
                     Mi[c, j, k] += inI / dz - lossI
                     Ml[c, j, k] += inL / dz - lossL
-                    inN, inI, inL = lossN * dz, lossI * dz, lossL * dz
+                    Mc[c, j, k] += inC / dz - lossC
+                    inN, inI, inL, inC = lossN * dz, lossI * dz, lossL * dz, lossC * dz
                 ice_acc[c] += inI
                 liq_acc[c] += inL
+                snow_acc[c] += inC
                 bud[c, 8] += inI + inL
                 bud[c, 9] += inI
         if (it + 1) % every == 0 and io < nout:
             for c in range(nc):
                 el = every * dt
                 ser[io, c, 0] = time + dt
-                ser[io, c, 1] = (ice_acc[c] - ice_prev[c]) / el * 3600.0    # snow, mm/h
+                ser[io, c, 1] = (snow_acc[c] - snow_prev[c]) / el * 3600.0  # snow, mm/h
+                ser[io, c, 5] = (ice_acc[c] - ice_prev[c]) / el * 3600.0 - ser[io, c, 1]     # refrozen rain, mm/h
                 ser[io, c, 2] = (liq_acc[c] - liq_prev[c]) / el * 3600.0    # rain, mm/h
                 ser[io, c, 3] = T[c, 0]
                 ser[io, c, 4] = Ts[c]
-                ice_prev[c], liq_prev[c] = ice_acc[c], liq_acc[c]
+                ice_prev[c], liq_prev[c], snow_prev[c] = ice_acc[c], liq_acc[c], snow_acc[c]
                 for k in range(nz):
                     out_T[io, c, k] = T[c, k]
                     out_q[io, c, k] = qv[c, k]
                     out_ice[io, c, k] = Mi[c, :, k].sum()
                     out_liq[io, c, k] = Ml[c, :, k].sum()
+                    out_snow[io, c, k] = Mc[c, :, k].sum()
                     out_cld[io, c, k] = qc[c, k] + qi[c, k]
             io += 1
     # closing the budgets
@@ -378,18 +394,17 @@ def run(prof: dict, rate_mm_h: float = 2.0, hours: float = 3.0, dz: float = 50.0
     if device_power_w:
         m = z <= max(device_top_m, dz)
         dev[m] = device_power_w / field_area / m.sum()
-    oT, oq, oi, ol, oc = (np.zeros((nout, 2, nz)) for _ in range(5))
-    ser = np.zeros((nout, 2, 5))
+    oT, oq, oi, ol, os_, oc = (np.zeros((nout, 2, nz)) for _ in range(6))
+    ser = np.zeros((nout, 2, 6))
     bud, res = integrate(z, dz, p, T, q, u, v, w, nt, dt, d_cls, fl, spinup_h * 3600, hours * 3600, L_meso, L_field,
                          dev, boost, conv_tau, lat, float(doy), start_hour_local, float(np.interp(0, zin, Tin)) + 5.0,
-                         radiation, cap_fac, dens, nout, oT, oq, oi, ol, oc, ser)
-    snow, rain = ser[:, 1, 1], ser[:, 1, 2]
-    tot = snow + rain
-    ff = np.where(tot > 0.02, snow / np.maximum(tot, 1e-12), 0.0)
+                         radiation, cap_fac, dens, nout, oT, oq, oi, ol, os_, oc, ser)
+    snow, tot = ser[:, 1, 1], ser[:, 1, 1] + ser[:, 1, 2] + ser[:, 1, 5]
+    ff = np.where(tot >= 0.1, snow / np.maximum(tot, 1e-12), 0.0)
     step_s = ser[0, 0, 0]
     good = (snow >= 0.1) & (ff >= 0.5)
-    return {"z": z, "p": p, "time": ser[:, 0, 0], "T": oT, "q": oq, "ice": oi, "liq": ol, "cloud": oc,
-            "snow_rate": ser[:, :, 1], "rain_rate": ser[:, :, 2], "T_sfc_air": ser[:, :, 3], "T_skin": ser[:, :, 4],
+    return {"z": z, "p": p, "time": ser[:, 0, 0], "T": oT, "q": oq, "ice": oi, "liq": ol, "snow": os_, "cloud": oc,
+            "snow_rate": ser[:, :, 1], "rain_rate": ser[:, :, 2], "refrozen_rate": ser[:, :, 5], "T_sfc_air": ser[:, :, 3], "T_skin": ser[:, :, 4],
             "frozen_fraction": ff, "max_frozen_fraction": float(ff.max()), "max_snow_mm_h": float(snow.max()),
             "snow_seconds": float(good.sum() * step_s), "dt": dt, "dz": dz,
             "budget": bud, "heat_residual_rel": float(np.max(np.abs(res[:, 0]) / res[:, 2])),

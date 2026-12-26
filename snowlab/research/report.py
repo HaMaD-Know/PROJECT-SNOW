@@ -17,7 +17,7 @@ def _f(v, spec=".2f", none="not reached"):
 
 
 def _mw(v) -> str:
-    return "not reached" if v is None else f"{v / 1e6:,.0f} MW"
+    return "not reached" if v is None else f"{v / 1e6:,.0f} MW" if v >= 1e7 else f"{v / 1e6:.1f} MW"
 
 
 def _rarity(x: dict) -> str:
@@ -43,6 +43,25 @@ def _gifted(st: Store) -> str:
     return (f"In {len(near)} resolved-flow runs a column up to 100 m wide was handed a perfectly cold, snow-filled atmosphere for free. "
             f"At best {max(near) * 100:.0f}% of the following 10 minutes' precipitation landed frozen (50% needed): the cold air sinks, "
             "drifts off with the wind and is replaced by warm air.")
+
+
+def _chilled(s: dict) -> str:
+    """The shallow route: the least power, but the wrong microphysics."""
+    pts = s["chill_points"]
+    if len(pts) < 20:
+        return "Chilling only the lowest metres of air has not been studied enough yet."
+    dev = [p for p in pts if not p[3]]
+    low, most = s["chill_min_power_cap"], s["chill_max_snow_mm_h"]
+    a = (f"Chilling only the lowest 5-100 m of air needs far less power than chilling the whole melting layer. In {len(pts)} resolved-flow "
+         f"runs, {len(dev)} of them with a device of at most 1 MW, ")
+    if low is None:
+        a += "the layer never became cold enough for fog to freeze. "
+    else:
+        a += (f"the lowest power that made the air cold enough and wet enough was {low / 1e6:,.1f} MW, in calm air and **if every fog droplet "
+              "below -3 degC froze at once**. ")
+    a += (f"Real fog does not do that. With published concentrations of natural ice nuclei, taken up to ten times higher, at most {most:.2g} mm/h of ice "
+          "reached the ground at any power (0.1 needed). ") if most is not None else ""
+    return a + "Such ice would also come from machine-made fog, not from a cloud, so it would hardly be natural snowfall."
 
 
 def verdict(s: dict, c: dict) -> str:
@@ -77,12 +96,13 @@ def feasibility(st: Store) -> str:
           f"1. **The warm layer is far too deep.** Snow survives only about 200-600 m of air with a wet bulb above 0 degC. In "
           f"{c['credible']:,} credible cold-season soundings (1945-2026) the wet-bulb zero was never below {c['wbz_min']:.0f} m "
           f"above ground, and was above {c['wbz_p01']:.0f} m 99% of the time.",
-          f"2. **The energy is out of reach.** Cooling the air that passes over the field for just 5 minutes of snow needs at "
-          f"least {e['min_W'] / 1e9:.2g} GW in the most favourable of the {e['n']} closest soundings (median {e['median_W'] / 1e9:.2g} GW). "
-          f"A deliberately generous 1 MW device falls short by a factor of {e['ratio_min']:,.0f} or more. This is a lower bound: it grants "
-          "free evaporation, no mixing, no sinking and free disposal of the extracted heat.",
-          "3. **Cold air does not stay put.** " + _gifted(st),
-          "4. **Triggering does not help, because nothing is waiting to be triggered.** Every mechanism that uses natural energy "
+          f"2. **Keeping natural snow frozen on its way down takes far too much energy.** Cooling the air that passes over the field for just "
+          f"5 minutes needs at least {e['min_W'] / 1e9:.2g} GW in the most favourable of the {e['n']} closest soundings (median {e['median_W'] / 1e9:.2g} GW). "
+          f"A deliberately generous 1 MW device falls short by a factor of {e['ratio_min']:,.0f} or more. This is a lower bound for snow falling from a "
+          "cloud: it grants free evaporation, no mixing, no sinking and free disposal of the extracted heat.",
+          "3. **The cheaper shortcut does not make snow.** " + _chilled(s),
+          "4. **Cold air does not stay put.** " + _gifted(st),
+          "5. **Triggering does not help, because nothing is waiting to be triggered.** Every mechanism that uses natural energy "
           "(evaporation, mixing, radiation, melting) runs into a limit set by the warm layer itself, not by a missing trigger.\n",
           "## Evidence\n",
           "| Question | Result |", "|---|---|",
@@ -97,7 +117,9 @@ def feasibility(st: Store) -> str:
           f"| Coldest daily mean on a winter day with at least 10 mm precipitation | {c['coldest_wet_day_mean_C']:.1f} degC |",
           f"| Credible snow reports among {c['weather_reports']:,} present-weather observations | {c['credible_snow_reports']} |",
           f"| Lowest power that worked in the column model (ignores sinking air) | {_mw(s['min_power_success_l2'])} |",
-          f"| Lowest power that worked in resolved flow | {_mw(s['min_power_success_l3'])} |\n",
+          f"| Same, checked in resolved flow | {_mw(s['min_power_success_l3'])} |",
+          f"| Shallow chilled layer: lowest power if every fog droplet froze | {_mw(s['chill_min_power_cap'])} |",
+          f"| Shallow chilled layer: most ice with natural ice nuclei, any power | {_f(s['chill_max_snow_mm_h'], '.2g', 'n/a')} mm/h (0.1 needed) |\n",
           "## Could it ever snow there naturally?\n",
           f"It did not in any winter examined. In the {len(x['winters'])} winters with enough soundings ({x['winters'][0]} to "
           f"{x['winters'][-1]}, with gaps) the closest approach ranged from "
@@ -107,7 +129,9 @@ def feasibility(st: Store) -> str:
           "have not coincided in the record.\n",
           "## Confidence\n",
           "| Statement | Confidence | Basis |", "|---|---|---|",
-          "| A ~1 m device cannot do this by cooling | Very high | First-law bound; shortfall of hundreds to thousands of times |",
+          "| A ~1 m device cannot keep snow from a cloud frozen down to the ground | Very high | First-law bound; shortfall of hundreds to thousands of times |",
+          "| A ~1 m device cannot make snowfall in chilled surface air | High | Few ice nuclei above -10 degC, uncertain by about ten times; the result has a "
+          "larger margin than that. The 1 MW allowed here is itself hundreds of times what a TV-sized appliance handles |",
           "| No natural-energy trigger examined changes this | High | Each limit is set by conservation laws or observed profiles |",
           f"| The melting model predicts rain versus snow | High | {v['all']['accuracy'] * 100:.1f}% correct on {v['all']['n']:,} observed cases |",
           f"| Natural snow at this site is absent from the record and very unlikely in any one winter | High | {len(x['winters'])} winters of "
